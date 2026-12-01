@@ -336,7 +336,13 @@ async function fetchUpstreamLeaderboard(
       signal: controller.signal,
     });
 
-    const payload = await response.json() as unknown;
+    const responseText = await response.text();
+    let payload: unknown;
+    try {
+      payload = JSON.parse(responseText);
+    } catch {
+      payload = responseText;
+    }
 
     if (!response.ok) {
       return {
@@ -344,6 +350,7 @@ async function fetchUpstreamLeaderboard(
         payload: {
           players: [],
           upstreamStatus: response.status,
+          upstreamBody: typeof responseText === "string" ? responseText.slice(0, 300) : undefined,
           error: `${platform.label} leaderboard data is temporarily unavailable. (upstream ${response.status})`,
         },
       };
