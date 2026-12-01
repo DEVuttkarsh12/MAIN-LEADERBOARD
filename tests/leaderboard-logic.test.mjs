@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { monthlyPeriods } from "../lib/leaderboard-periods.ts";
+import { LUXEDROP, activePlatform, isPlatformActive, prizePoolFor } from "../lib/platforms.ts";
 import { fetchLeaderboard, leaderboardRefreshMs } from "../app/leaderboard-request.ts";
 
 const at = (date) => Date.parse(`${date}T00:00:00Z`);
@@ -65,7 +66,22 @@ test("shared read-only requests coalesce, cache recent reads, and back off error
   assert.equal(calls, 4);
 });
 
-test("fetchLeaderboard scopes urls by period and keeps the default pack-draw route stable", async (t) => {
+test("the LUXEDROP platform advertises the full 11-player prize pool", () => {
+  assert.equal(LUXEDROP.id, "luxedrop");
+  assert.equal(LUXEDROP.maxPlayers, 11);
+  assert.equal(prizePoolFor(LUXEDROP), 1250);
+  assert.deepEqual(LUXEDROP.defaultPrizes, [500, 250, 150, 100, 50, 50, 50, 25, 25, 25, 25]);
+});
+
+test("a platform disappears as soon as its configured retirement time passes", () => {
+  assert.equal(activePlatform(Date.parse("2026-12-01T00:00:00Z"))?.id, "luxedrop");
+  const retired = { ...LUXEDROP, retiresAt: "2026-12-01T00:00:00Z" };
+  assert.equal(isPlatformActive(retired, Date.parse("2026-11-30T23:59:59Z")), true);
+  assert.equal(isPlatformActive(retired, Date.parse("2026-12-01T00:00:00Z")), false);
+  assert.equal(isPlatformActive(retired, Date.parse("2026-12-02T00:00:00Z")), false);
+});
+
+test("fetchLeaderboard scopes urls by period and keeps the default route stable", async (t) => {
   const urls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     urls.push(String(url));

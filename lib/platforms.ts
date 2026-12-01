@@ -1,4 +1,13 @@
-export type PlatformId = "packdraw";
+/**
+ * Active leaderboard platform registry.
+ *
+ * A platform can be retired without a code deploy by setting its
+ * NEXT_PUBLIC_<PLATFORM>_RETIRES_AT value. Once that ISO timestamp passes the
+ * board disappears from the UI and the API returns 410. The optional
+ * LEAVING_SOON flag renders a small badge while a board is still live.
+ */
+
+export type PlatformId = "luxedrop";
 
 export type LeaderboardPlatform = {
   id: PlatformId;
@@ -7,31 +16,44 @@ export type LeaderboardPlatform = {
   websiteUrl: string;
   apiKeyEnv: string;
   urlEnv: string;
+  codesEnv?: string;
+  defaultCodes?: string[];
   prizesEnv: string;
   periodStartEnv: string;
   defaultPeriodStart: string;
   defaultUrl: string;
   defaultPrizes: number[];
   maxPlayers: number;
+  /** Optional ISO timestamp. The board is hidden permanently after this time. */
+  retiresAt?: string;
+  /** Small "Leaving soon" notice shown while the board is still live. */
+  leavingSoon?: boolean;
 };
 
-export const PACKDRAW: LeaderboardPlatform = {
-  id: "packdraw",
-  label: "Pack Draw",
-  shortLabel: "PackDraw",
-  websiteUrl: "https://packdraw.com/",
-  apiKeyEnv: "PACKDRAW_API_KEY",
-  urlEnv: "PACKDRAW_LEADERBOARD_URL",
-  prizesEnv: "PACKDRAW_PRIZES",
-  periodStartEnv: "PACKDRAW_PERIOD_START",
-  defaultPeriodStart: "2026-08-31",
-  defaultUrl: "https://packdraw.com/api/v1/affiliates/leaderboard?apiKey=API_KEY",
-  defaultPrizes: [750, 500, 250, 100, 100, 75, 75, 50, 50, 50],
-  maxPlayers: 10,
+const configuredLuxeDropRetiresAt = process.env.NEXT_PUBLIC_LUXEDROP_RETIRES_AT?.trim();
+
+export const LUXEDROP: LeaderboardPlatform = {
+  id: "luxedrop",
+  label: "LUXEDROP",
+  shortLabel: "LuxeDrop",
+  websiteUrl: "https://luxdrop.com/",
+  apiKeyEnv: "LUXEDROP_API_KEY",
+  urlEnv: "LUXEDROP_LEADERBOARD_URL",
+  codesEnv: "LUXEDROP_AFFILIATE_CODES",
+  // Verified against the live API on 2026-12-01.
+  defaultCodes: ["DIRTYGAMBLERS"],
+  prizesEnv: "LUXEDROP_PRIZES",
+  periodStartEnv: "LUXEDROP_PERIOD_START",
+  defaultPeriodStart: "2026-12-01",
+  defaultUrl: "https://api.luxdrop.com/external/affiliates",
+  defaultPrizes: [500, 250, 150, 100, 50, 50, 50, 25, 25, 25, 25],
+  maxPlayers: 11,
+  retiresAt: configuredLuxeDropRetiresAt || undefined,
+  leavingSoon: process.env.NEXT_PUBLIC_LUXEDROP_LEAVING_SOON === "true",
 };
 
 export const PLATFORM_BY_ID: Record<PlatformId, LeaderboardPlatform> = {
-  packdraw: PACKDRAW,
+  luxedrop: LUXEDROP,
 };
 
 export function resolvePlatformId(value: string | null | undefined): PlatformId | undefined {
@@ -42,4 +64,26 @@ export function resolvePlatformId(value: string | null | undefined): PlatformId 
 
 export function prizePoolFor(platform: LeaderboardPlatform): number {
   return platform.defaultPrizes.reduce((total, prize) => total + prize, 0);
+}
+
+export function retirementTimestamp(platform: LeaderboardPlatform): number | undefined {
+  if (!platform.retiresAt) {
+    return undefined;
+  }
+
+  const timestamp = Date.parse(platform.retiresAt);
+  return Number.isFinite(timestamp) ? timestamp : undefined;
+}
+
+export function isPlatformActive(platform: LeaderboardPlatform, now = Date.now()): boolean {
+  const retiresAt = retirementTimestamp(platform);
+  return retiresAt === undefined || now < retiresAt;
+}
+
+export function activePlatforms(now = Date.now()): LeaderboardPlatform[] {
+  return Object.values(PLATFORM_BY_ID).filter((platform) => isPlatformActive(platform, now));
+}
+
+export function activePlatform(now = Date.now()): LeaderboardPlatform | undefined {
+  return activePlatforms(now)[0];
 }

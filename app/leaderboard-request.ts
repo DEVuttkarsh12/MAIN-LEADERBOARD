@@ -46,7 +46,7 @@ export async function fetchLeaderboard(
   if (period) search.set("period", period);
   const query = search.toString();
   const url = query ? `/api/leaderboard?${query}` : "/api/leaderboard";
-  const sourceLabel = "Pack Draw";
+  const sourceLabel = "Leaderboard";
 
   const cached = cache.get(url);
   if (cached && cached.expiresAt > Date.now()) {

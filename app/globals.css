@@ -58,10 +58,10 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .brand-mark img { position: absolute; width: 64px; height: 64px; max-width: none; left: -2px; top: -14px; object-fit: cover; transform: skewX(8deg); }
 .brand-name { font-family: var(--display); font-size: 19px; font-weight: 700; letter-spacing: 0; }
 .brand-name span { color: var(--yellow); }
-.packdraw-logo { display: inline-flex; align-items: center; gap: .5em; width: max-content; color: #f5f5f5; font-family: var(--font-fredoka), Arial, sans-serif; font-weight: 700; letter-spacing: 0; text-transform: none; }
-.packdraw-logo img { display: block; width: 1.85em; height: 1.85em; flex: 0 0 auto; border: 1px solid rgba(255,255,255,.16); border-radius: 7px; object-fit: cover; box-shadow: 3px 3px 0 rgba(0,0,0,.35); }
-.packdraw-logo span { white-space: nowrap; }
-.packdraw-logo b { color: var(--yellow); font-weight: inherit; }
+.platform-logo { display: inline-flex; align-items: center; gap: .5em; width: max-content; color: #f5f5f5; font-family: var(--font-fredoka), Arial, sans-serif; font-weight: 700; letter-spacing: 0; text-transform: none; }
+.platform-logo img { display: block; width: 1.85em; height: 1.85em; flex: 0 0 auto; border: 1px solid rgba(255,255,255,.16); border-radius: 7px; object-fit: cover; box-shadow: 3px 3px 0 rgba(0,0,0,.35); }
+.platform-logo span { white-space: nowrap; font-family: var(--display); text-transform: uppercase; letter-spacing: .01em; }
+.platform-logo b { color: var(--yellow); font-weight: inherit; }
 
 .primary-nav { display: flex; align-items: center; gap: 29px; }
 .nav-item { position: relative; padding: 28px 0 26px; color: #a4a5aa; font-size: 14px; font-weight: 650; text-transform: uppercase; letter-spacing: 0; }
@@ -178,9 +178,9 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .poster-kicker { margin-bottom: 16px; color: var(--yellow); font-family: var(--label); font-size: 14px; font-weight: 800; text-transform: uppercase; }
 .poster-copy strong { font-family: var(--display); font-size: clamp(82px, 7.2vw, 126px); font-weight: 700; line-height: .75; letter-spacing: 0; }
 .poster-copy .poster-outline { color: transparent; -webkit-text-stroke: 2px var(--silver); }
-.packdraw-logo-poster { margin: 8px 0 18px; color: var(--white); font-size: clamp(45px, 4.3vw, 68px); filter: drop-shadow(7px 8px 0 rgba(0,0,0,.5)); }
-.packdraw-logo-poster img { width: 1.2em; height: 1.2em; }
-.packdraw-logo-poster + .poster-outline { font-size: clamp(54px, 4.9vw, 86px); }
+.platform-logo-poster { margin: 8px 0 18px; color: var(--white); font-size: clamp(45px, 4.3vw, 68px); filter: drop-shadow(7px 8px 0 rgba(0,0,0,.5)); }
+.platform-logo-poster img { width: 1.2em; height: 1.2em; }
+.platform-logo-poster + .poster-outline { font-size: clamp(54px, 4.9vw, 86px); }
 .poster-arrow { color: var(--yellow); font-size: 22px; }
 .poster-star { position: absolute; color: var(--yellow); font-family: var(--label); font-size: 38px; }
 .poster-star-one { top: 96px; right: 45px; }
@@ -356,10 +356,11 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .leaderboard-floater-gold { grid-area: 2 / 3; width: 136px; aspect-ratio: 512 / 326; --object-tilt: 6deg; animation: floatLeaderboardObject 9s ease-in-out -6s infinite; }
 @keyframes floatLeaderboardObject { 0%,100% { transform: translateY(0) rotate(var(--object-tilt)); } 50% { transform: translateY(-10px) rotate(calc(var(--object-tilt) + 2deg)); } }
 .leaderboard-hero-copy { position: relative; z-index: 2; display: flex; flex-direction: column; align-items: center; }
-.packdraw-logo-hero { justify-content: center; font-size: 24px; margin-bottom: 18px; }
-.packdraw-logo-hero img { width: 1.8em; height: 1.8em; }
+.platform-logo-hero { justify-content: center; font-size: 24px; margin-bottom: 18px; }
+.platform-logo-hero img { width: 1.8em; height: 1.8em; }
 .leaderboard-title { margin: 0; color: var(--white); font-family: var(--display); font-size: 58px; font-weight: 700; line-height: 1.15; }
 .leaderboard-period { margin: 12px 0 0; color: #a8a9af; font-family: var(--label); font-size: 12px; line-height: 1.6; }
+.leaving-soon { margin: 14px 0 -4px; padding: 6px 12px; color: #070707; background: var(--yellow); font-family: var(--label); font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .04em; transform: rotate(-2deg); box-shadow: 4px 4px 0 rgba(0,0,0,.45); }
 .leaderboard-summary { display: grid; grid-template-columns: 1fr 1fr; width: min(540px, 100%); margin-top: 28px; }
 .leaderboard-summary > div { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 6px 24px; }
 .leaderboard-summary > div + div { border-left: 1px solid var(--line); }
@@ -388,8 +389,8 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
 .season-ticket { position: relative; z-index: 2; min-height: 330px; display: flex; flex-direction: column; padding: 26px 31px 30px; color: #080808; background: var(--silver); clip-path: polygon(0 0, calc(100% - 30px) 0, 100% 30px, 100% 100%, 30px 100%, 0 calc(100% - 30px)); transform: rotate(3deg); box-shadow: 16px 16px 0 var(--yellow); }
 .season-ticket::after { content: ""; position: absolute; inset: 55px 0 auto; border-top: 2px dashed rgba(0,0,0,.32); }
 .season-ticket > div { display: flex; justify-content: space-between; gap: 18px; margin-bottom: auto; font-family: var(--label); font-size: 13px; font-weight: 700; letter-spacing: 0; }
-.packdraw-logo-ticket { margin: auto 0; color: #080808; font-size: 32px; }
-.packdraw-logo-ticket img { width: 1.35em; height: 1.35em; filter: drop-shadow(4px 5px 0 rgba(0,0,0,.16)); }
+.platform-logo-ticket { margin: auto 0; color: #080808; font-size: 32px; }
+.platform-logo-ticket img { width: 1.35em; height: 1.35em; filter: drop-shadow(4px 5px 0 rgba(0,0,0,.16)); }
 .season-ticket > b { padding-top: 15px; border-top: 2px solid #080808; font-family: var(--label); font-size: 21px; letter-spacing: 0; }
 .season-ticket strong { display: block; margin-top: 88px; padding-top: 15px; border-top: 2px solid #080808; font-family: var(--display); font-size: clamp(56px, 6vw, 86px); line-height: .82; letter-spacing: 0; }
 .ticket-updated { margin-top: 11px; color: rgba(0,0,0,.62); font-family: var(--label); font-size: 12px; font-weight: 800; letter-spacing: 0; }
@@ -501,7 +502,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .leaderboard-floater-diamond { width: 88px; }
   .leaderboard-floater-gold { width: 102px; }
   .season-ticket { min-height: 330px; }
-  .packdraw-logo-ticket { font-size: 29px; }
+  .platform-logo-ticket { font-size: 29px; }
   .leaderboard-stats { grid-template-columns: repeat(2, 1fr); }
   .leaderboard-stats > div:nth-child(2) { border-right: 0; }
   .leaderboard-stats > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
@@ -558,8 +559,8 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .hero-cta-row { align-items: flex-start; flex-direction: column; }
   .leaderboard-poster { min-height: 430px; }
   .poster-copy strong { font-size: clamp(66px, 21vw, 94px); }
-  .packdraw-logo-poster { font-size: clamp(36px, 11vw, 54px); }
-  .packdraw-logo-poster + .poster-outline { font-size: clamp(42px, 14vw, 62px); }
+  .platform-logo-poster { font-size: clamp(36px, 11vw, 54px); }
+  .platform-logo-poster + .poster-outline { font-size: clamp(42px, 14vw, 62px); }
   .side-sticker { right: -51px; }
   .leaderboard-callout { min-height: 510px; padding-inline: 18px; }
   .leaderboard-callout h2 { font-size: clamp(56px, 16.5vw, 80px); }
@@ -588,7 +589,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .home-page .social-ticket strong { font-size: 19px; }
   .home-page .social-ticket-action { font-size: 10px; }
   .leaderboard-hero { width: calc(100% - 32px); min-height: 0; padding: 104px 0 24px; }
-  .packdraw-logo-hero { font-size: 20px; margin-bottom: 14px; }
+  .platform-logo-hero { font-size: 20px; margin-bottom: 14px; }
   .leaderboard-title { font-size: 32px; }
   .leaderboard-period { font-size: 10px; margin-top: 10px; }
   .leaderboard-summary { margin-top: 24px; }
@@ -605,7 +606,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .history-empty strong { font-size: 15px; }
   .history-empty p { font-size: 13px; }
   .season-ticket { width: calc(100% - 12px); justify-self: start; transform: rotate(1.5deg); }
-  .packdraw-logo-ticket { font-size: clamp(24px, 8vw, 32px); }
+  .platform-logo-ticket { font-size: clamp(24px, 8vw, 32px); }
   .season-ticket > div { flex-direction: column; gap: 7px; }
   .season-ticket > b { font-size: 15px; }
   .leaderboard-floaters { display: none; }

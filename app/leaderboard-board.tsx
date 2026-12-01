@@ -3,13 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { monthlyPeriods, type LeaderboardPeriod } from "../lib/leaderboard-periods";
-import { PACKDRAW, prizePoolFor } from "../lib/platforms";
+import { activePlatform, prizePoolFor, type LeaderboardPlatform } from "../lib/platforms";
 import { fetchLeaderboard, leaderboardRefreshMs, type Player, type SourceWindow, type LeaderboardResponse } from "./leaderboard-request";
 import { useEffect, useMemo, useState } from "react";
-import { PackDrawLogo } from "./site-shell";
+import { PlatformLogo } from "./site-shell";
 
-function configuredSourceWindow(): SourceWindow {
-  const current = monthlyPeriods(PACKDRAW.defaultPeriodStart).current;
+function configuredSourceWindow(platform: LeaderboardPlatform): SourceWindow {
+  const current = monthlyPeriods(platform.defaultPeriodStart).current;
   return { from: current.from, to: current.to };
 }
 
@@ -47,7 +47,7 @@ function formatDate(value?: number) {
   }).format(new Date(value));
 }
 
-function validSourceWindow(sourceWindow: SourceWindow | undefined): SourceWindow {
+function validSourceWindow(sourceWindow: SourceWindow | undefined, platform: LeaderboardPlatform): SourceWindow {
   if (
     sourceWindow &&
     Number.isFinite(sourceWindow.from) &&
@@ -57,11 +57,11 @@ function validSourceWindow(sourceWindow: SourceWindow | undefined): SourceWindow
     return sourceWindow;
   }
 
-  return configuredSourceWindow();
+  return configuredSourceWindow(platform);
 }
 
-function formatDateRange(sourceWindow: SourceWindow) {
-  const validWindow = validSourceWindow(sourceWindow);
+function formatDateRange(sourceWindow: SourceWindow, platform: LeaderboardPlatform) {
+  const validWindow = validSourceWindow(sourceWindow, platform);
   return `${formatDate(validWindow.from)} - ${formatDate(Number(validWindow.to) - 1)}`;
 }
 
@@ -77,8 +77,8 @@ function formatUpdatedAt(value?: number) {
   }).format(new Date(value));
 }
 
-function periodCountdown(now: Date, sourceWindow: SourceWindow) {
-  const validWindow = validSourceWindow(sourceWindow);
+function periodCountdown(now: Date, sourceWindow: SourceWindow, platform: LeaderboardPlatform) {
+  const validWindow = validSourceWindow(sourceWindow, platform);
   const remainingMs = Math.max(0, Number(validWindow.to) - now.getTime());
   const days = Math.floor(remainingMs / (24 * 60 * 60 * 1000));
   const hours = Math.floor((remainingMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
@@ -110,6 +110,25 @@ function maskedPlayerName(name: string) {
 }
 
 export default function LeaderboardBoard({ embedded = false }: { embedded?: boolean }) {
+  const platform = activePlatform();
+
+  if (!platform) {
+    return (
+      <div id="live-leaderboard" className={embedded ? "leaderboard-content leaderboard-embedded" : "leaderboard-content"}>
+        <section className="leaderboard-hero">
+          <div className="leaderboard-hero-copy">
+            <h2 className="leaderboard-title">LEADERBOARD</h2>
+            <p className="leaderboard-period">This leaderboard has ended and has been removed.</p>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
+  return <LiveLeaderboard platform={platform} embedded={embedded} />;
+}
+
+function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform; embedded: boolean }) {
   const Title = embedded ? "h2" : "h1";
   const [completedPeriods, setCompletedPeriods] = useState<LeaderboardPeriod[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
@@ -117,15 +136,14 @@ export default function LeaderboardBoard({ embedded = false }: { embedded?: bool
   const [view, setView] = useState<"all" | "top6">("all");
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [sourceWindow, setSourceWindow] = useState<SourceWindow>(() => configuredSourceWindow());
+  const [sourceWindow, setSourceWindow] = useState<SourceWindow>(() => configuredSourceWindow(platform));
   const [updatedAt, setUpdatedAt] = useState<number | undefined>(undefined);
-  const [prizePool, setPrizePool] = useState(() => prizePoolFor(PACKDRAW));
+  const [prizePool, setPrizePool] = useState(() => prizePoolFor(platform));
   const [totalWagered, setTotalWagered] = useState(0);
   const [countdown, setCountdown] = useState("--D : --H");
 
   useEffect(() => {
     let isActive = true;
-
 
     async function loadLeaderboard(showLoading = true) {
       if (showLoading) {
@@ -142,16 +160,16 @@ export default function LeaderboardBoard({ embedded = false }: { embedded?: bool
           setTotalWagered(typeof data.totalWagered === "number"
             ? data.totalWagered
             : loadedPlayers.reduce((total, player) => total + player.points, 0));
-          setSourceWindow(validSourceWindow(data.sourceWindow));
+          setSourceWindow(validSourceWindow(data.sourceWindow, platform));
           setUpdatedAt(data.sourceWindow?.updatedAt);
           setCompletedPeriods(data.completedPeriods ?? []);
-          setPrizePool(typeof data.prizePool === "number" ? data.prizePool : prizePoolFor(PACKDRAW));
+          setPrizePool(typeof data.prizePool === "number" ? data.prizePool : prizePoolFor(platform));
         }
       } catch (loadError) {
         if (isActive) {
           setPlayers([]);
           setTotalWagered(0);
-          setError(loadError instanceof Error ? loadError.message : `${PACKDRAW.label} leaderboard data is unavailable.`);
+          setError(loadError instanceof Error ? loadError.message : `${platform.label} leaderboard data is unavailable.`);
         }
       } finally {
         if (isActive) {
@@ -180,18 +198,18 @@ export default function LeaderboardBoard({ embedded = false }: { embedded?: bool
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", refreshWhenVisible);
     };
-  }, []);
+  }, [platform]);
 
   useEffect(() => {
     function refreshCountdown() {
-      setCountdown(periodCountdown(new Date(), sourceWindow));
+      setCountdown(periodCountdown(new Date(), sourceWindow, platform));
     }
 
     refreshCountdown();
     const timer = window.setInterval(refreshCountdown, 60 * 1000);
 
     return () => window.clearInterval(timer);
-  }, [sourceWindow]);
+  }, [sourceWindow, platform]);
 
   const podiumOrder = useMemo(() => {
     const topThree = players.slice(0, 3);
@@ -218,9 +236,10 @@ export default function LeaderboardBoard({ embedded = false }: { embedded?: bool
           <Image className="leaderboard-floater leaderboard-floater-gold" src="/floating/leaderboard-gold-bars.png" alt="" width={512} height={326} unoptimized />
         </div>}
         <div className="leaderboard-hero-copy">
-          <PackDrawLogo className="packdraw-logo-hero" />
+          <PlatformLogo className="platform-logo-hero" platform={platform} />
           <Title id="leaderboard-title" className="leaderboard-title">LEADERBOARD</Title>
-          <p className="leaderboard-period">{formatDateRange(sourceWindow)}</p>
+          {platform.leavingSoon && <p className="leaving-soon">Leaving soon</p>}
+          <p className="leaderboard-period">{formatDateRange(sourceWindow, platform)}</p>
           <div className="leaderboard-summary">
             <div className="leaderboard-prize"><span>MONTHLY PRIZE POOL</span><strong>{formatCurrency(prizePool)}</strong></div>
             <div className="leaderboard-countdown"><span>TIME REMAINING</span><strong>{countdown}</strong></div>
@@ -231,7 +250,7 @@ export default function LeaderboardBoard({ embedded = false }: { embedded?: bool
       </section>
 
       <div className="leaderboard-stats" aria-label="Leaderboard statistics">
-        <div><span>TOP</span><strong>{PACKDRAW.maxPlayers}</strong></div>
+        <div><span>TOP</span><strong>{platform.maxPlayers}</strong></div>
         <div><span>TOTAL WAGERED</span><strong>{formatCompactCurrency(totalWagered)}</strong></div>
         <div><span>PRIZE POOL</span><strong>{formatCurrency(prizePool)}</strong></div>
         <div className="stats-live"><i /> <span>{isLoading ? "UPDATING" : error ? "OFFLINE" : "LIVE"}</span></div>
@@ -270,7 +289,7 @@ export default function LeaderboardBoard({ embedded = false }: { embedded?: bool
         <PlayerRows players={filteredPlayers} label="player rankings" emptyMessage={isLoading ? "LOADING LIVE DATA..." : error ? error : query ? "NO MATCHING PLAYERS." : "NO PLAYERS THIS PERIOD YET."} />
       </section>
 
-      <PreviousLeaderboards periods={completedPeriods} loading={isLoading} error={error} />
+      <PreviousLeaderboards periods={completedPeriods} loading={isLoading} error={error} platform={platform} />
     </div>
   );
 }
@@ -300,7 +319,7 @@ function PlayerRows({ players, label, emptyMessage }: { players: Player[]; label
   );
 }
 
-function PreviousLeaderboards({ periods, loading, error }: { periods: LeaderboardPeriod[]; loading: boolean; error: string | null }) {
+function PreviousLeaderboards({ periods, loading, error, platform }: { periods: LeaderboardPeriod[]; loading: boolean; error: string | null; platform: LeaderboardPlatform }) {
   const [selected, setSelected] = useState("");
   const period = periods.find((entry) => entry.id === selected) ?? periods[0];
 
@@ -315,10 +334,10 @@ function PreviousLeaderboards({ periods, loading, error }: { periods: Leaderboar
           <>
             <label className="history-picker">Completed period
               <select value={period.id} onChange={(event) => setSelected(event.target.value)}>
-                {periods.map((entry) => <option key={entry.id} value={entry.id}>{formatDateRange(entry)}</option>)}
+                {periods.map((entry) => <option key={entry.id} value={entry.id}>{formatDateRange(entry, platform)}</option>)}
               </select>
             </label>
-            <HistoricalResults key={period.id} period={period} label={PACKDRAW.label} />
+            <HistoricalResults key={period.id} period={period} label={platform.label} platform={platform} />
           </>
         ) : (
           <div className="history-empty" role="status">
@@ -331,7 +350,7 @@ function PreviousLeaderboards({ periods, loading, error }: { periods: Leaderboar
   );
 }
 
-function HistoricalResults({ period, label }: { period: LeaderboardPeriod; label: string }) {
+function HistoricalResults({ period, label, platform }: { period: LeaderboardPeriod; label: string; platform: LeaderboardPlatform }) {
   const [data, setData] = useState<LeaderboardResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -347,7 +366,7 @@ function HistoricalResults({ period, label }: { period: LeaderboardPeriod; label
 
   return (
     <div className="history-results" aria-busy={!data && !error}>
-      <p className="history-period">{label} &middot; {formatDateRange(period)} &middot; Completed</p>
+      <p className="history-period">{label} &middot; {formatDateRange(period, platform)} &middot; Completed</p>
       <PlayerRows players={data?.players ?? []} label="Previous player rankings" emptyMessage={error ?? (data ? "NO PLAYERS IN THIS PERIOD." : "LOADING PREVIOUS RESULTS...")} />
     </div>
   );

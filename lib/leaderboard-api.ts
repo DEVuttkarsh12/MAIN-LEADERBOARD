@@ -1,5 +1,4 @@
-import type { LeaderboardPlatform } from "./platforms";
-import { PACKDRAW } from "./platforms";
+import { activePlatform, isPlatformActive, type LeaderboardPlatform } from "./platforms";
 import { monthlyPeriods, type LeaderboardPeriod } from "./leaderboard-periods";
 
 export type LeaderboardPlayer = {
@@ -26,10 +25,12 @@ export type LeaderboardApiResult = {
 };
 
 type RawRecord = Record<string, unknown>;
-
 type NormalizedPlayer = Omit<LeaderboardPlayer, "rank" | "winnings">;
 
 const UPSTREAM_TIMEOUT_MS = 10_000;
+const ENTRY_LIST_KEYS = ["affiliates", "leaderboard", "results", "items", "players", "data"] as const;
+const NAME_KEYS = ["username", "name", "affiliateCode", "code", "userId", "user"] as const;
+const POINTS_KEYS = ["wagerAmount", "totalWagered", "wagered", "wagering", "volume", "points", "amount", "total"] as const;
 
 function isRecord(value: unknown): value is RawRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -65,6 +66,28 @@ function toNumber(value: unknown): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined;
 }
 
+function firstText(record: RawRecord, keys: readonly string[]): string | undefined {
+  for (const key of keys) {
+    const value = toText(record[key]);
+    if (value) {
+      return value;
+    }
+  }
+
+  return undefined;
+}
+
+function firstNumber(record: RawRecord, keys: readonly string[]): number | undefined {
+  for (const key of keys) {
+    const value = toNumber(record[key]);
+    if (value !== undefined) {
+      return value;
+    }
+  }
+
+  return undefined;
+}
+
 function initialsFor(name: string): string {
   const letters = name
     .replace(/^@/, "")
@@ -84,19 +107,28 @@ function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
-function formatPackDrawDate(timestamp: number): string {
-  const date = new Date(timestamp);
-  return `${date.getUTCMonth() + 1}-${date.getUTCDate()}-${date.getUTCFullYear()}`;
+function isoDate(timestamp: number): string {
+  return new Date(timestamp).toISOString().slice(0, 10);
 }
 
-function readTimestamp(record: RawRecord, key: string): number | undefined {
-  const value = toText(record[key]);
-  if (!value) {
-    return undefined;
+function lastDayOfPeriod(period: LeaderboardPeriod): string {
+  return isoDate(period.to - 24 * 60 * 60 * 1000);
+}
+
+function readTimestamp(record: RawRecord, keys: readonly string[]): number | undefined {
+  for (const key of keys) {
+    const value = toText(record[key]);
+    if (!value) {
+      continue;
+    }
+
+    const timestamp = new Date(value).getTime();
+    if (Number.isFinite(timestamp)) {
+      return timestamp;
+    }
   }
 
-  const timestamp = new Date(value).getTime();
-  return Number.isFinite(timestamp) ? timestamp : undefined;
+  return undefined;
 }
 
 export function readApiKey(platform: LeaderboardPlatform): string | undefined {
@@ -112,39 +144,87 @@ function readPrizeList(platform: LeaderboardPlatform): number[] {
   return platform.defaultPrizes;
 }
 
+function readAffiliateCodes(platform: LeaderboardPlatform): string[] {
+  if (!platform.codesEnv) {
+    return [];
+  }
+
+  const configured = (process.env[platform.codesEnv] ?? "")
+    .split(",")
+    .map((code) => code.trim())
+    .filter(Boolean);
+
+  return configured.length > 0 ? configured : (platform.defaultCodes ?? []);
+}
+
 function buildSourceUrl(
   platform: LeaderboardPlatform,
-  apiKey: string,
   period: LeaderboardPeriod,
   isHistorical: boolean,
 ): string | undefined {
   const template = process.env[platform.urlEnv]?.trim() || platform.defaultUrl;
-  const url = new URL(template.replace("API_KEY", encodeURIComponent(apiKey)));
-  url.searchParams.set("apiKey", apiKey);
-  url.searchParams.set("after", formatPackDrawDate(period.from));
-  if (isHistorical) {
-    url.searchParams.set("before", formatPackDrawDate(period.to));
-  } else {
-    url.searchParams.delete("before");
+  const url = new URL(template);
+
+  if (platform.id === "luxedrop") {
+    const codes = readAffiliateCodes(platform);
+    if (codes.length === 0) {
+      return undefined;
+    }
+
+    // The published docs show a comma-separated `codes` value, while the live
+    // API rejects a single CSV string and expects an array. Support both.
+    if ((process.env.LUXEDROP_CODES_FORMAT ?? "repeat").toLowerCase() === "csv") {
+      url.searchParams.set("codes", codes.join(","));
+    } else {
+      url.searchParams.delete("codes");
+      for (const code of codes) {
+        url.searchParams.append("codes", code);
+      }
+    }
+
+    url.searchParams.set("startDate", isoDate(period.from));
+    if (isHistorical) {
+      url.searchParams.set("endDate", lastDayOfPeriod(period));
+    } else {
+      url.searchParams.delete("endDate");
+    }
   }
+
   return url.toString();
 }
 
-function readPackDrawEntries(payload: unknown): RawRecord[] {
+function readEntries(payload: unknown): RawRecord[] {
   if (Array.isArray(payload)) {
     return payload.filter(isRecord);
   }
 
-  if (isRecord(payload) && Array.isArray(payload.leaderboard)) {
-    return payload.leaderboard.filter(isRecord);
+  if (!isRecord(payload)) {
+    return [];
+  }
+
+  for (const key of ENTRY_LIST_KEYS) {
+    if (Array.isArray(payload[key])) {
+      return (payload[key] as unknown[]).filter(isRecord);
+    }
+  }
+
+  // Some APIs nest the list one level deeper, e.g. { data: { affiliates: [] } }.
+  for (const key of ENTRY_LIST_KEYS) {
+    const nested = payload[key];
+    if (isRecord(nested)) {
+      const entries = readEntries(nested);
+      if (entries.length > 0 || Array.isArray(nested.affiliates)) {
+        return entries;
+      }
+    }
   }
 
   return [];
 }
 
-function normalizePackDrawPlayer(entry: RawRecord): NormalizedPlayer | undefined {
-  const name = toText(entry.username) || toText(entry.userId);
-  const points = toNumber(entry.wagerAmount);
+function normalizePlayer(entry: RawRecord): NormalizedPlayer | undefined {
+  const name = firstText(entry, NAME_KEYS);
+  const points = firstNumber(entry, POINTS_KEYS);
 
   if (!name || points === undefined) {
     return undefined;
@@ -152,39 +232,33 @@ function normalizePackDrawPlayer(entry: RawRecord): NormalizedPlayer | undefined
 
   return {
     name,
-    handle: toText(entry.userId) || name,
+    handle: firstText(entry, ["userId", "affiliateCode", "code"]) || name,
     initials: initialsFor(name),
     points,
     movement: "same",
   };
 }
 
-function normalizeHistoricalEntries(payload: unknown): NormalizedPlayer[] {
-  return readPackDrawEntries(payload)
-    .map(normalizePackDrawPlayer)
-    .filter((player): player is NormalizedPlayer => Boolean(player));
-}
+function verifyHistoricalWindow(payload: unknown, period: LeaderboardPeriod): boolean {
+  if (!isRecord(payload)) {
+    // The live affiliates endpoint returns a bare array with no echoed window.
+    return true;
+  }
 
-function verifyHistoricalWindow(
-  payload: unknown,
-  period: LeaderboardPeriod,
-): boolean {
-  return (
-    isRecord(payload) &&
-    readTimestamp(payload, "after") === period.from &&
-    readTimestamp(payload, "before") === period.to
-  );
+  const from = readTimestamp(payload, ["startDate", "after", "from"]);
+  const to = readTimestamp(payload, ["endDate", "before", "to"]);
+
+  // Some upstreams do not echo the requested window; only reject when the
+  // response explicitly reports a different one.
+  return (from === undefined || from === period.from) && (to === undefined || to === period.to - 24 * 60 * 60 * 1000);
 }
 
 function sourceUpdatedAt(payload: unknown): number {
-  if (isRecord(payload)) {
-    const timestamp = readTimestamp(payload, "asOf");
-    if (timestamp !== undefined) {
-      return timestamp;
-    }
-  }
+  const timestamp = isRecord(payload)
+    ? readTimestamp(payload, ["asOf", "updatedAt", "timestamp", "generatedAt"])
+    : undefined;
 
-  return Date.now();
+  return timestamp ?? Date.now();
 }
 
 function buildLeaderboardPayload(
@@ -194,9 +268,10 @@ function buildLeaderboardPayload(
   completedPeriods: LeaderboardPeriod[],
 ): LeaderboardApiResult {
   const prizes = readPrizeList(platform);
-  const rankedPlayers = normalizeHistoricalEntries(payload).sort(
-    (left, right) => right.points - left.points,
-  );
+  const rankedPlayers = readEntries(payload)
+    .map(normalizePlayer)
+    .filter((player): player is NormalizedPlayer => Boolean(player))
+    .sort((left, right) => right.points - left.points);
 
   const totalWagered = rankedPlayers.reduce((total, player) => total + player.points, 0);
   const players = rankedPlayers.slice(0, platform.maxPlayers).map((player, index) => ({
@@ -228,9 +303,16 @@ function buildLeaderboardPayload(
 export async function getLeaderboard(options: {
   periodId: string | null;
 }): Promise<LeaderboardApiResult> {
-  const platform = PACKDRAW;
-  const periodStart = readPeriodStart(platform);
-  const periods = monthlyPeriods(periodStart);
+  const platform = activePlatform();
+
+  if (!platform || !isPlatformActive(platform)) {
+    return {
+      status: 410,
+      payload: { players: [], error: "This leaderboard has ended and is no longer available." },
+    };
+  }
+
+  const periods = monthlyPeriods(readPeriodStart(platform));
   const isHistorical = options.periodId !== null;
   const period = isHistorical
     ? periods.completed.find((entry) => entry.id === options.periodId)
@@ -246,7 +328,7 @@ export async function getLeaderboard(options: {
   const apiKey = readApiKey(platform);
   let url: string | undefined;
   try {
-    url = buildSourceUrl(platform, apiKey ?? "", period, isHistorical);
+    url = buildSourceUrl(platform, period, isHistorical);
   } catch {
     url = undefined;
   }
@@ -254,7 +336,7 @@ export async function getLeaderboard(options: {
   if (!apiKey || !url) {
     return {
       status: 500,
-      payload: { players: [], error: `${platform.label} API key is not configured.` },
+      payload: { players: [], error: `${platform.label} leaderboard is not configured.` },
     };
   }
 
@@ -262,10 +344,11 @@ export async function getLeaderboard(options: {
   const timeout = setTimeout(() => controller.abort(), UPSTREAM_TIMEOUT_MS);
 
   try {
+    // Read-only: GET only, key in a header, never in the URL or a request body.
     const response = await fetch(url, {
       method: "GET",
       cache: "no-store",
-      headers: { accept: "application/json" },
+      headers: { accept: "application/json", "x-api-key": apiKey },
       signal: controller.signal,
     });
 
@@ -273,8 +356,8 @@ export async function getLeaderboard(options: {
 
     if (!response.ok) {
       return {
-        status: response.status,
-        payload: { players: [], error: `${platform.label} API returned ${response.status}.` },
+        status: response.status === 429 ? 503 : response.status,
+        payload: { players: [], error: `${platform.label} leaderboard data is temporarily unavailable.` },
       };
     }
 
