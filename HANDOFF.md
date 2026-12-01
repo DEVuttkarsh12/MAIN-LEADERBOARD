@@ -41,7 +41,7 @@ Last updated: 2026-12-01 (UTC)
 - Verified affiliate code: `DIRTYGAMBLERS` (live call returned 200 with real players). Add more codes via `LUXEDROP_AFFILIATE_CODES` as a comma-separated list.
 - Response shape observed: a bare JSON array of `{ id, username, avatar, deposited, wagered, stillUnderCode }`. The normalizer also accepts `{ affiliates: [...] }`, `leaderboard`, `results`, `items`, `players`, and `data` wrappers, and map fields `username/name/affiliateCode/code/userId` and `wagered/totalWagered/wagerAmount/volume/points/amount`.
 - Ranking is by `wagered` descending. Top 11 are shown. Prize pool: **$1,250**, payouts `500, 250, 150, 100, 50, 50, 50, 25, 25, 25, 25`.
-- Rate limiting: no rate-limit headers are returned, but two rapid requests produced HTTP 429. The client caches reads for 5 minutes, coalesces in-flight reads, caches errors for 5 minutes, and does not retry upstream. Keep it that way; don't add polling faster than 5 minutes.
+- Rate limiting: no rate-limit headers are returned, but rapid requests produce HTTP 429 (and production saw upstream 403 under sustained traffic). The client caches reads for 5 minutes, coalesces in-flight reads, and does not retry. The server now also keeps a 5-minute in-memory cache with in-flight coalescing and serves the last good snapshot when the upstream fails. Keep it that way; don't add polling faster than 5 minutes.
 
 ## 4. Retirement automation + "Leaving soon"
 

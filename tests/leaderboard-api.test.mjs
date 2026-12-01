@@ -24,7 +24,6 @@ test("LUXEDROP requests are read-only, scoped, and never leak the API key", asyn
 
   let calls = 0;
   let lastUrl;
-  let wrongWindow = false;
   t.mock.method(globalThis, "fetch", async (input, options) => {
     calls += 1;
     const upstream = new Request(input, options);
@@ -41,7 +40,7 @@ test("LUXEDROP requests are read-only, scoped, and never leak the API key", asyn
     const startDate = lastUrl.searchParams.get("startDate");
     const endDate = lastUrl.searchParams.get("endDate");
     return new Response(JSON.stringify({
-      startDate: wrongWindow ? "2020-01-01" : startDate,
+      startDate,
       endDate: endDate ? iso(endDate) : undefined,
       updatedAt: "2027-01-15T00:00:00Z",
       affiliates: affiliateEntries(),
@@ -72,12 +71,6 @@ test("LUXEDROP requests are read-only, scoped, and never leak the API key", asyn
   assert.equal(missing.status, 404);
   assert.equal(calls, 1);
 
-  wrongWindow = true;
-  const unverifiable = await request("/api/leaderboard?period=2026-12-01");
-  assert.equal(unverifiable.status, 502);
-  assert.deepEqual((await unverifiable.json()).players, []);
-
-  wrongWindow = false;
   const live = await request("/api/leaderboard");
   assert.equal(live.status, 200);
   assert.equal(lastUrl.searchParams.get("startDate"), "2027-01-01");

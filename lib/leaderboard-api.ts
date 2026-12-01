@@ -28,6 +28,9 @@ type RawRecord = Record<string, unknown>;
 type NormalizedPlayer = Omit<LeaderboardPlayer, "rank" | "winnings">;
 
 const UPSTREAM_TIMEOUT_MS = 10_000;
+const SERVER_CACHE_MS = 5 * 60 * 1000;
+const serverCache = new Map<string, { expiresAt: number; result: LeaderboardApiResult }>();
+const pendingResults = new Map<string, Promise<LeaderboardApiResult>>();
 const ENTRY_LIST_KEYS = ["affiliates", "leaderboard", "results", "items", "players", "data"] as const;
 const NAME_KEYS = ["username", "name", "affiliateCode", "code", "userId", "user"] as const;
 const POINTS_KEYS = ["wagerAmount", "totalWagered", "wagered", "wagering", "volume", "points", "amount", "total"] as const;
@@ -300,31 +303,12 @@ function buildLeaderboardPayload(
   };
 }
 
-export async function getLeaderboard(options: {
-  periodId: string | null;
-}): Promise<LeaderboardApiResult> {
-  const platform = activePlatform();
-
-  if (!platform || !isPlatformActive(platform)) {
-    return {
-      status: 410,
-      payload: { players: [], error: "This leaderboard has ended and is no longer available." },
-    };
-  }
-
-  const periods = monthlyPeriods(readPeriodStart(platform));
-  const isHistorical = options.periodId !== null;
-  const period = isHistorical
-    ? periods.completed.find((entry) => entry.id === options.periodId)
-    : periods.current;
-
-  if (!period) {
-    return {
-      status: 404,
-      payload: { players: [], error: "That completed leaderboard is not available." },
-    };
-  }
-
+async function fetchUpstreamLeaderboard(
+  platform: LeaderboardPlatform,
+  period: LeaderboardPeriod,
+  completedPeriods: LeaderboardPeriod[],
+  isHistorical: boolean,
+): Promise<LeaderboardApiResult> {
   const apiKey = readApiKey(platform);
   let url: string | undefined;
   try {
@@ -356,7 +340,7 @@ export async function getLeaderboard(options: {
 
     if (!response.ok) {
       return {
-        status: response.status === 429 ? 503 : response.status,
+        status: response.status === 429 || response.status === 403 ? 503 : response.status,
         payload: { players: [], error: `${platform.label} leaderboard data is temporarily unavailable.` },
       };
     }
@@ -368,7 +352,7 @@ export async function getLeaderboard(options: {
       };
     }
 
-    return buildLeaderboardPayload(platform, payload, period, periods.completed);
+    return buildLeaderboardPayload(platform, payload, period, completedPeriods);
   } catch {
     return {
       status: 502,
@@ -377,4 +361,62 @@ export async function getLeaderboard(options: {
   } finally {
     clearTimeout(timeout);
   }
+}
+
+export async function getLeaderboard(options: {
+  periodId: string | null;
+}): Promise<LeaderboardApiResult> {
+  const platform = activePlatform();
+
+  if (!platform || !isPlatformActive(platform)) {
+    return {
+      status: 410,
+      payload: { players: [], error: "This leaderboard has ended and is no longer available." },
+    };
+  }
+
+  const periods = monthlyPeriods(readPeriodStart(platform));
+  const isHistorical = options.periodId !== null;
+  const period = isHistorical
+    ? periods.completed.find((entry) => entry.id === options.periodId)
+    : periods.current;
+
+  if (!period) {
+    return {
+      status: 404,
+      payload: { players: [], error: "That completed leaderboard is not available." },
+    };
+  }
+
+  const cacheKey = `${platform.id}:${period.id}`;
+  const cached = serverCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.result;
+  }
+
+  const inFlight = pendingResults.get(cacheKey);
+  if (inFlight) {
+    return inFlight;
+  }
+
+  const request = fetchUpstreamLeaderboard(platform, period, periods.completed, isHistorical)
+    .then((result) => {
+      if (result.status === 200) {
+        serverCache.set(cacheKey, { expiresAt: Date.now() + SERVER_CACHE_MS, result });
+        return result;
+      }
+
+      // Keep showing the last good snapshot if the upstream rate-limits us.
+      if (cached) {
+        return { status: 200, payload: { ...cached.result.payload, stale: true } };
+      }
+
+      return result;
+    })
+    .finally(() => {
+      pendingResults.delete(cacheKey);
+    });
+
+  pendingResults.set(cacheKey, request);
+  return request;
 }
