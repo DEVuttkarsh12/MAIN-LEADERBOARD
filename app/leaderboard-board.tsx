@@ -2,14 +2,14 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { biweeklyPeriods, type LeaderboardPeriod } from "../lib/leaderboard-periods";
+import { leaderboardPeriods, type LeaderboardPeriod } from "../lib/leaderboard-periods";
 import { activePlatform, prizePoolFor, type LeaderboardPlatform } from "../lib/platforms";
 import { fetchLeaderboard, leaderboardRefreshMs, type Player, type SourceWindow, type LeaderboardResponse } from "./leaderboard-request";
 import { useEffect, useMemo, useState } from "react";
 import { PlatformLogo } from "./site-shell";
 
 function configuredSourceWindow(platform: LeaderboardPlatform): SourceWindow {
-  const current = biweeklyPeriods(platform.defaultPeriodStart).current;
+  const current = leaderboardPeriods(platform.defaultPeriodStart).current;
   return { from: current.from, to: current.to };
 }
 
@@ -241,7 +241,7 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
           {platform.leavingSoon && <p className="leaving-soon">Leaving soon</p>}
           <p className="leaderboard-period">{formatDateRange(sourceWindow, platform)}</p>
           <div className="leaderboard-summary">
-            <div className="leaderboard-prize"><span>BIWEEKLY PRIZE POOL</span><strong>{formatCurrency(prizePool)}</strong></div>
+            <div className="leaderboard-prize"><span>15-DAY PRIZE POOL</span><strong>{formatCurrency(prizePool)}</strong></div>
             <div className="leaderboard-countdown"><span>TIME REMAINING</span><strong>{countdown}</strong></div>
           </div>
           <p className="leaderboard-updated">{isLoading ? "Updating rankings..." : error ? "Rankings unavailable" : `Updated ${formatUpdatedAt(updatedAt)} UTC`}</p>
@@ -342,7 +342,7 @@ function PreviousLeaderboards({ periods, loading, error, platform }: { periods: 
         ) : (
           <div className="history-empty" role="status">
             <strong>{loading ? "Checking previous leaderboards..." : error ? "Previous leaderboards are unavailable." : "No completed leaderboards yet."}</strong>
-            {!loading && !error && <p>The first results will appear here when the current biweekly phase ends.</p>}
+            {!loading && !error && <p>The first results will appear here when the current 15-day phase ends.</p>}
           </div>
         )}
       </div>

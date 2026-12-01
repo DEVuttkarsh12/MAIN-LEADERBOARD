@@ -1,39 +1,37 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { biweeklyPeriods } from "../lib/leaderboard-periods.ts";
+import { leaderboardPeriods } from "../lib/leaderboard-periods.ts";
 import { LUXDROP, activePlatform, isPlatformActive, prizePoolFor } from "../lib/platforms.ts";
 import { fetchLeaderboard, leaderboardRefreshMs } from "../app/leaderboard-request.ts";
 
 const at = (date) => Date.parse(`${date}T00:00:00Z`);
 
-test("the first 14-day phase stays live through its final day with no invented history", () => {
-  for (const day of ["2026-08-31", "2026-09-01", "2026-09-13"]) {
-    const periods = biweeklyPeriods("2026-08-31", at(day));
-    assert.deepEqual(periods.current, { id: "2026-08-31", from: at("2026-08-31"), to: at("2026-09-14") });
+test("the first 15-day phase stays live through its final day with no invented history", () => {
+  for (const day of ["2026-12-01", "2026-12-02", "2026-12-15"]) {
+    const periods = leaderboardPeriods("2026-12-01", at(day));
+    assert.deepEqual(periods.current, { id: "2026-12-01", from: at("2026-12-01"), to: at("2026-12-16") });
     assert.deepEqual(periods.completed, []);
   }
 });
 
-test("rollover exposes completed biweekly phases newest first without gaps or overlaps", () => {
-  const periods = biweeklyPeriods("2026-08-31", at("2026-12-01"));
-  assert.equal(periods.current.id, "2026-11-23");
-  assert.deepEqual(periods.completed.map((period) => period.id), [
-    "2026-11-09", "2026-10-26", "2026-10-12", "2026-09-28", "2026-09-14", "2026-08-31",
-  ]);
+test("rollover exposes completed 15-day phases newest first without gaps or overlaps", () => {
+  const periods = leaderboardPeriods("2026-12-01", at("2027-01-15"));
+  assert.equal(periods.current.id, "2027-01-15");
+  assert.deepEqual(periods.completed.map((period) => period.id), ["2026-12-31", "2026-12-16", "2026-12-01"]);
   let nextStart = periods.current.from;
   for (const period of periods.completed) {
     assert.equal(period.to, nextStart);
-    assert.equal((period.to - period.from) / 86400000, 14);
+    assert.equal((period.to - period.from) / 86400000, 15);
     nextStart = period.from;
   }
 });
 
 test("phase boundaries cross years and handle invalid settings", () => {
-  const acrossYear = biweeklyPeriods("2027-12-31", at("2028-02-01"));
-  assert.equal(acrossYear.current.to, at("2028-02-11"));
-  assert.equal((acrossYear.current.to - acrossYear.current.from) / 86400000, 14);
-  assert.equal(biweeklyPeriods("2026-02-30", at("2026-09-01")).current.id, "2026-08-31");
-  assert.equal(biweeklyPeriods("2026-08-15", at("2026-09-15")).completed[0].to, at("2026-09-12"));
+  const acrossYear = leaderboardPeriods("2027-12-31", at("2028-02-01"));
+  assert.equal(acrossYear.current.to, at("2028-02-14"));
+  assert.equal((acrossYear.current.to - acrossYear.current.from) / 86400000, 15);
+  assert.equal(leaderboardPeriods("2026-02-30", at("2026-09-01")).current.id, "2026-08-31");
+  assert.equal(leaderboardPeriods("2026-08-15", at("2026-09-15")).completed[0].to, at("2026-09-14"));
 });
 
 test("shared read-only requests coalesce, cache recent reads, and back off errors", async (t) => {
