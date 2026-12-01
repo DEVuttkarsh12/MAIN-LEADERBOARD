@@ -1,5 +1,5 @@
 import { activePlatform, isPlatformActive, type LeaderboardPlatform } from "./platforms";
-import { monthlyPeriods, type LeaderboardPeriod } from "./leaderboard-periods";
+import { biweeklyPeriods, type LeaderboardPeriod } from "./leaderboard-periods";
 
 export type LeaderboardPlayer = {
   rank: number;
@@ -386,7 +386,7 @@ export async function getLeaderboard(options: {
     };
   }
 
-  const periods = monthlyPeriods(readPeriodStart(platform));
+  const periods = biweeklyPeriods(readPeriodStart(platform));
   const isHistorical = options.periodId !== null;
   const period = isHistorical
     ? periods.completed.find((entry) => entry.id === options.periodId)

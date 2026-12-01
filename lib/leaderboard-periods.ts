@@ -1,5 +1,8 @@
 export type LeaderboardPeriod = { id: string; from: number; to: number };
 
+const BIWEEKLY_MS = 14 * 24 * 60 * 60 * 1000;
+const DEFAULT_PERIOD_START = "2026-08-31";
+
 function parseDateOnly(value: string | undefined): number | undefined {
   const match = value?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) {
@@ -23,47 +26,21 @@ function parseDateOnly(value: string | undefined): number | undefined {
   return timestamp;
 }
 
-function daysInUtcMonth(year: number, monthIndex: number): number {
-  return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
-}
-
-function firstDayOfUtcMonthAfter(start: number, monthsToAdd: number): number {
-  const date = new Date(start);
-  return Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + monthsToAdd, 1);
-}
-
-function firstDayOfNextUtcMonth(start: number): number {
-  return firstDayOfUtcMonthAfter(start, 1);
-}
-
-function addUtcMonthsClamped(start: number, monthsToAdd: number): number {
-  const date = new Date(start);
-  const targetMonth = date.getUTCMonth() + monthsToAdd;
-  const targetYear = date.getUTCFullYear() + Math.floor(targetMonth / 12);
-  const normalizedMonth = ((targetMonth % 12) + 12) % 12;
-  const targetDay = Math.min(date.getUTCDate(), daysInUtcMonth(targetYear, normalizedMonth));
-
-  return Date.UTC(targetYear, normalizedMonth, targetDay);
-}
-
-function isLastDayOfUtcMonth(timestamp: number): boolean {
-  const date = new Date(timestamp);
-  return date.getUTCDate() === daysInUtcMonth(date.getUTCFullYear(), date.getUTCMonth());
-}
-
-export function monthlyPeriods(start: string | undefined, now = Date.now()) {
-  const configuredStart = parseDateOnly(start) ?? Date.UTC(2026, 7, 31);
-  const usesMonthEndStart = isLastDayOfUtcMonth(configuredStart);
+/**
+ * Biweekly leaderboard phases: 14-day UTC windows anchored on the configured
+ * start date. Completed phases are returned newest first with no gaps or
+ * overlaps. The phase id is its UTC start date (YYYY-MM-DD).
+ */
+export function biweeklyPeriods(start: string | undefined, now = Date.now()) {
+  const configuredStart = parseDateOnly(start) ?? parseDateOnly(DEFAULT_PERIOD_START)!;
   let from = configuredStart;
-  let to = usesMonthEndStart
-    ? firstDayOfUtcMonthAfter(configuredStart, 2)
-    : addUtcMonthsClamped(configuredStart, 1);
+  let to = from + BIWEEKLY_MS;
   const completed: LeaderboardPeriod[] = [];
 
   while (now >= to) {
     completed.push({ id: new Date(from).toISOString().slice(0, 10), from, to });
     from = to;
-    to = usesMonthEndStart ? firstDayOfNextUtcMonth(from) : addUtcMonthsClamped(from, 1);
+    to = from + BIWEEKLY_MS;
   }
 
   return {

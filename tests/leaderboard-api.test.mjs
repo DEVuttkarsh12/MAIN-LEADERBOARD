@@ -57,7 +57,7 @@ test("LUXEDROP requests are read-only, scoped, and never leak the API key", asyn
   assert.equal(data.platform, "luxedrop");
   assert.equal(data.name, "LUXEDROP");
   assert.equal(lastUrl.searchParams.get("startDate"), "2026-12-01");
-  assert.equal(lastUrl.searchParams.get("endDate"), "2026-12-31");
+  assert.equal(lastUrl.searchParams.get("endDate"), "2026-12-14");
   assert.equal(data.players.length, 11);
   assert.equal(data.players[0].name, "alpha");
   assert.equal(data.players[0].winnings, "$500");
@@ -73,7 +73,7 @@ test("LUXEDROP requests are read-only, scoped, and never leak the API key", asyn
 
   const live = await request("/api/leaderboard");
   assert.equal(live.status, 200);
-  assert.equal(lastUrl.searchParams.get("startDate"), "2027-01-01");
+  assert.equal(lastUrl.searchParams.get("startDate"), "2027-01-12");
   assert.equal(lastUrl.searchParams.has("endDate"), false);
-  assert.deepEqual((await live.json()).completedPeriods.map((period) => period.id), ["2026-12-01"]);
+  assert.deepEqual((await live.json()).completedPeriods.map((period) => period.id), ["2026-12-29", "2026-12-15", "2026-12-01"]);
 });
