@@ -341,7 +341,11 @@ async function fetchUpstreamLeaderboard(
     if (!response.ok) {
       return {
         status: response.status === 429 || response.status === 403 ? 503 : response.status,
-        payload: { players: [], error: `${platform.label} leaderboard data is temporarily unavailable.` },
+        payload: {
+          players: [],
+          upstreamStatus: response.status,
+          error: `${platform.label} leaderboard data is temporarily unavailable. (upstream ${response.status})`,
+        },
       };
     }
 
