@@ -1,7 +1,7 @@
 # Handoff — DirtyGamblers leaderboard swap (PackDraw → LUXEDROP)
 
 Project root: `E:\MAIN-LEADERBOARD-main\MAIN-LEADERBOARD-main`
-Git repo: `https://github.com/DEVuttkarsh12/MAIN-LEADERBOARD` (branch `main`)
+Git repo: `https://github.com/DEVuttkarsh12/MAIN-LEADERBOARD` (branch `main`, pushed commit `84ba5e3`)
 Last updated: 2026-12-01 (UTC)
 
 ## 1. Current state
