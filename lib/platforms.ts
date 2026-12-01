@@ -7,7 +7,7 @@
  * LEAVING_SOON flag renders a small badge while a board is still live.
  */
 
-export type PlatformId = "luxedrop";
+export type PlatformId = "luxdrop";
 
 export type LeaderboardPlatform = {
   id: PlatformId;
@@ -32,10 +32,10 @@ export type LeaderboardPlatform = {
 
 const configuredLuxeDropRetiresAt = process.env.NEXT_PUBLIC_LUXEDROP_RETIRES_AT?.trim();
 
-export const LUXEDROP: LeaderboardPlatform = {
-  id: "luxedrop",
-  label: "LUXEDROP",
-  shortLabel: "LuxeDrop",
+export const LUXDROP: LeaderboardPlatform = {
+  id: "luxdrop",
+  label: "LUXDROP",
+  shortLabel: "LuxDrop",
   websiteUrl: "https://luxdrop.com/",
   apiKeyEnv: "LUXEDROP_API_KEY",
   urlEnv: "LUXEDROP_LEADERBOARD_URL",
@@ -53,7 +53,7 @@ export const LUXEDROP: LeaderboardPlatform = {
 };
 
 export const PLATFORM_BY_ID: Record<PlatformId, LeaderboardPlatform> = {
-  luxedrop: LUXEDROP,
+  luxdrop: LUXDROP,
 };
 
 export function resolvePlatformId(value: string | null | undefined): PlatformId | undefined {

@@ -168,7 +168,7 @@ function buildSourceUrl(
   const template = process.env[platform.urlEnv]?.trim() || platform.defaultUrl;
   const url = new URL(template);
 
-  if (platform.id === "luxedrop") {
+  if (platform.id === "luxdrop") {
     const codes = readAffiliateCodes(platform);
     if (codes.length === 0) {
       return undefined;
