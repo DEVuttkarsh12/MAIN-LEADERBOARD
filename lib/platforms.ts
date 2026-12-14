@@ -46,7 +46,7 @@ export const LUXDROP: LeaderboardPlatform = {
   periodStartEnv: "LUXEDROP_PERIOD_START",
   defaultPeriodStart: "2026-12-01",
   defaultUrl: "https://api.luxdrop.com/external/affiliates",
-  defaultPrizes: [500, 250, 150, 100, 50, 50, 50, 25, 25, 25, 25],
+  defaultPrizes: [575, 275, 150, 100, 50, 50, 50],
   maxPlayers: 11,
   retiresAt: configuredLuxeDropRetiresAt || undefined,
   leavingSoon: process.env.NEXT_PUBLIC_LUXEDROP_LEAVING_SOON === "true",

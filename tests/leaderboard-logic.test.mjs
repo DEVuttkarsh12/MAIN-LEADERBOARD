@@ -67,11 +67,11 @@ test("shared read-only requests coalesce, cache recent reads, and back off error
   assert.equal(calls, 4);
 });
 
-test("the LUXDROP platform advertises the full 11-player prize pool", () => {
+test("the LUXDROP platform pays the top seven and displays 11 players", () => {
   assert.equal(LUXDROP.id, "luxdrop");
   assert.equal(LUXDROP.maxPlayers, 11);
   assert.equal(prizePoolFor(LUXDROP), 1250);
-  assert.deepEqual(LUXDROP.defaultPrizes, [500, 250, 150, 100, 50, 50, 50, 25, 25, 25, 25]);
+  assert.deepEqual(LUXDROP.defaultPrizes, [575, 275, 150, 100, 50, 50, 50]);
 });
 
 test("a platform disappears as soon as its configured retirement time passes", () => {

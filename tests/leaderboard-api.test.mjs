@@ -60,8 +60,8 @@ test("LUXDROP requests are read-only, scoped, and never leak the API key", async
   assert.equal(lastUrl.searchParams.get("endDate"), "2026-12-15");
   assert.equal(data.players.length, 11);
   assert.equal(data.players[0].name, "alpha");
-  assert.equal(data.players[0].winnings, "$500");
-  assert.equal(data.players[10].winnings, "$25");
+  assert.equal(data.players[0].winnings, "$575");
+  assert.equal(data.players[10].winnings, "$0");
   assert.deepEqual(data.players.map((player) => player.rank), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   assert.equal(data.totalPlayers, 13);
   assert.equal(data.prizePool, 1250);
