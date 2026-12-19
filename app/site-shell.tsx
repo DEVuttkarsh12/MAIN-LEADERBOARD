@@ -1,10 +1,10 @@
 import Link from "next/link";
 import Image from "next/image";
 import { GAMBA_LEADERBOARD_URL } from "../lib/gamba";
-import { activePlatform, type LeaderboardPlatform } from "../lib/platforms";
+import { activePlatform, activePlatforms, type LeaderboardPlatform } from "../lib/platforms";
 
 type HeaderProps = {
-  active: "home" | "leaderboard" | "gamba";
+  active: "home" | "leaderboard" | "csbolt" | "gamba";
 };
 
 type PlatformLogoProps = {
@@ -35,7 +35,9 @@ export function Brand() {
 }
 
 export function SiteHeader({ active }: HeaderProps) {
-  const platform = activePlatform();
+  const platforms = activePlatforms();
+  const selectedId = active === "leaderboard" ? "luxdrop" : active;
+  const selectedPlatform = platforms.find((platform) => platform.id === selectedId) ?? platforms[0];
 
   return (
     <>
@@ -44,25 +46,25 @@ export function SiteHeader({ active }: HeaderProps) {
           <Brand />
           <nav className="primary-nav" aria-label="Primary navigation">
             <Link className={active === "home" ? "nav-item active" : "nav-item"} href="/" aria-current={active === "home" ? "page" : undefined}>Home</Link>
-            {platform && (
-              <Link className={active === "leaderboard" ? "nav-item nav-platform active" : "nav-item nav-platform"} href="/leaderboard" aria-current={active === "leaderboard" ? "page" : undefined}>
+            {platforms.map((platform) => (
+              <Link key={platform.id} className={selectedId === platform.id ? "nav-item nav-platform active" : "nav-item nav-platform"} href={platform.leaderboardPath} aria-current={selectedId === platform.id ? "page" : undefined}>
                 <PlatformLogo className="nav-platform-logo" platform={platform} />
               </Link>
-            )}
+            ))}
             <Link className={active === "gamba" ? "nav-item active" : "nav-item"} href="/gamba" aria-current={active === "gamba" ? "page" : undefined}>Gamba</Link>
           </nav>
           {active === "gamba" ? (
             <a className="header-action" href={GAMBA_LEADERBOARD_URL} target="_blank" rel="noopener noreferrer" aria-label="View Gamba leaderboard"><span>Leaderboard</span><b aria-hidden="true">↗</b></a>
-          ) : platform ? (
-            <Link className="header-action" href="/leaderboard" aria-label="Leaderboard"><span>Leaderboard</span><b aria-hidden="true">-&gt;</b></Link>
+          ) : selectedPlatform ? (
+            <Link className="header-action" href={selectedPlatform.leaderboardPath} aria-label={`View ${selectedPlatform.label} leaderboard`}><span>Leaderboard</span><b aria-hidden="true">-&gt;</b></Link>
           ) : null}
         </div>
       </header>
       <nav className="mobile-nav" aria-label="Mobile navigation">
         <Link className={active === "home" ? "mobile-nav-item active" : "mobile-nav-item"} href="/" aria-current={active === "home" ? "page" : undefined}><b aria-hidden="true">H</b><span>Home</span></Link>
-        {platform && (
-          <Link className={active === "leaderboard" ? "mobile-nav-item active" : "mobile-nav-item"} href="/leaderboard" aria-current={active === "leaderboard" ? "page" : undefined}><b className="mobile-platform-icon" aria-hidden="true">L</b><span>{platform.shortLabel}</span></Link>
-        )}
+        {platforms.map((platform) => (
+          <Link key={platform.id} className={selectedId === platform.id ? "mobile-nav-item active" : "mobile-nav-item"} href={platform.leaderboardPath} aria-current={selectedId === platform.id ? "page" : undefined}><b className="mobile-platform-icon" aria-hidden="true">{platform.id === "csbolt" ? "C" : "L"}</b><span>{platform.shortLabel}</span></Link>
+        ))}
         <Link className={active === "gamba" ? "mobile-nav-item active" : "mobile-nav-item"} href="/gamba" aria-current={active === "gamba" ? "page" : undefined}><b aria-hidden="true">G</b><span>Gamba</span></Link>
       </nav>
     </>
@@ -70,7 +72,7 @@ export function SiteHeader({ active }: HeaderProps) {
 }
 
 export function SiteFooter() {
-  const platform = activePlatform();
+  const platforms = activePlatforms();
 
   return (
     <footer className="site-footer">
@@ -79,7 +81,7 @@ export function SiteFooter() {
         <div className="footer-nav">
           <span>Pages</span>
           <Link href="/">Home</Link>
-          {platform && <Link href="/leaderboard">{platform.label}</Link>}
+          {platforms.map((platform) => <Link key={platform.id} href={platform.leaderboardPath}>{platform.label}</Link>)}
           <Link href="/gamba">Gamba</Link>
         </div>
         <div className="footer-socials">

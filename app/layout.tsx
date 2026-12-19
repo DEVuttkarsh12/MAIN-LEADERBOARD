@@ -20,8 +20,8 @@ const labelFont = Space_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "DirtyGamblers | Pack Draw",
-  description: "Pack Draw leaderboard rankings, prize pool, and community links from DirtyGamblers.",
+  title: "DirtyGamblers | Leaderboards",
+  description: "LuxDrop and CSBolt leaderboard rankings, prize pools, and community links from DirtyGamblers.",
   other: {
     "codex-preview": "development",
   },

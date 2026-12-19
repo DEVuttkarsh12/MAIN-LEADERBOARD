@@ -15,10 +15,11 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const { status, payload } = await getLeaderboard({
     periodId: url.searchParams.get("period"),
+    platformId: url.searchParams.get("platform"),
   });
 
   return NextResponse.json(payload, {
     status,
-    headers: RESPONSE_HEADERS,
+    headers: { ...RESPONSE_HEADERS, "X-Leaderboard-Refresh-Seconds": url.searchParams.get("platform") === "csbolt" ? "60" : String(CLIENT_REFRESH_SECONDS) },
   });
 }
