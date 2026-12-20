@@ -7,17 +7,13 @@
  * LEAVING_SOON flag renders a small badge while a board is still live.
  */
 
-export type PlatformId = "luxdrop" | "csbolt";
+export type PlatformId = "luxdrop";
 
 export type LeaderboardPlatform = {
   id: PlatformId;
   label: string;
   shortLabel: string;
   websiteUrl: string;
-  leaderboardPath: string;
-  currency: "USD" | "coins";
-  periodKind: "fixed" | "upstream";
-  prizePoolLabel: string;
   apiKeyEnv: string;
   urlEnv: string;
   codesEnv?: string;
@@ -41,10 +37,6 @@ export const LUXDROP: LeaderboardPlatform = {
   label: "LUXDROP",
   shortLabel: "LuxDrop",
   websiteUrl: "https://luxdrop.com/",
-  leaderboardPath: "/leaderboard",
-  currency: "USD",
-  periodKind: "fixed",
-  prizePoolLabel: "15-DAY PRIZE POOL",
   apiKeyEnv: "LUXEDROP_API_KEY",
   urlEnv: "LUXEDROP_LEADERBOARD_URL",
   codesEnv: "LUXEDROP_AFFILIATE_CODES",
@@ -60,30 +52,8 @@ export const LUXDROP: LeaderboardPlatform = {
   leavingSoon: process.env.NEXT_PUBLIC_LUXEDROP_LEAVING_SOON === "true",
 };
 
-export const CSBOLT: LeaderboardPlatform = {
-  id: "csbolt",
-  label: "CSBolt",
-  shortLabel: "CSBolt",
-  websiteUrl: "https://csbolt.gg/",
-  leaderboardPath: "/csbolt",
-  currency: "coins",
-  periodKind: "upstream",
-  prizePoolLabel: "PRIZE POOL",
-  apiKeyEnv: "CSBOLT_API_KEY",
-  urlEnv: "CSBOLT_LEADERBOARD_URL",
-  prizesEnv: "CSBOLT_PRIZES",
-  periodStartEnv: "CSBOLT_PERIOD_START",
-  defaultPeriodStart: "2026-12-18",
-  defaultUrl: "https://csbolt.gg/api/v1/leaderboard",
-  defaultPrizes: [250, 150, 50, 25, 25],
-  maxPlayers: 11,
-  retiresAt: process.env.NEXT_PUBLIC_CSBOLT_RETIRES_AT?.trim() || undefined,
-  leavingSoon: process.env.NEXT_PUBLIC_CSBOLT_LEAVING_SOON === "true",
-};
-
 export const PLATFORM_BY_ID: Record<PlatformId, LeaderboardPlatform> = {
   luxdrop: LUXDROP,
-  csbolt: CSBOLT,
 };
 
 export function resolvePlatformId(value: string | null | undefined): PlatformId | undefined {

@@ -1,6 +1,5 @@
-import { activePlatform, isPlatformActive, PLATFORM_BY_ID, resolvePlatformId, type LeaderboardPlatform } from "./platforms";
+import { activePlatform, isPlatformActive, type LeaderboardPlatform } from "./platforms";
 import { leaderboardPeriods, type LeaderboardPeriod } from "./leaderboard-periods";
-import { getCsboltLeaderboard } from "./csbolt";
 
 export type LeaderboardPlayer = {
   rank: number;
@@ -379,24 +378,17 @@ export async function getLeaderboard(options: {
   periodId: string | null;
   platformId?: string | null;
 }): Promise<LeaderboardApiResult> {
-  const requestedPlatform = options.platformId == null ? undefined : resolvePlatformId(options.platformId);
-  if (options.platformId != null && !requestedPlatform) {
+  const platform = activePlatform();
+
+  if (options.platformId != null && options.platformId !== platform?.id) {
     return { status: 400, payload: { players: [], error: "Unknown leaderboard platform." } };
   }
-  const platform = requestedPlatform ? PLATFORM_BY_ID[requestedPlatform] : activePlatform();
 
   if (!platform || !isPlatformActive(platform)) {
     return {
       status: 410,
       payload: { players: [], error: "This leaderboard has ended and is no longer available." },
     };
-  }
-
-  if (platform.id === "csbolt") {
-    if (options.periodId !== null) {
-      return { status: 404, payload: { players: [], error: "Previous CSBolt leaderboards are not available." } };
-    }
-    return cachedLeaderboard("csbolt:current", () => getCsboltLeaderboard(platform), 60000);
   }
 
   const periods = leaderboardPeriods(readPeriodStart(platform));
@@ -412,18 +404,7 @@ export async function getLeaderboard(options: {
     };
   }
 
-  return cachedLeaderboard(
-    `${platform.id}:${period.id}`,
-    () => fetchUpstreamLeaderboard(platform, period, periods.completed, isHistorical),
-    SERVER_CACHE_MS,
-  );
-}
-
-async function cachedLeaderboard(
-  cacheKey: string,
-  load: () => Promise<LeaderboardApiResult>,
-  cacheMs: number,
-): Promise<LeaderboardApiResult> {
+  const cacheKey = `${platform.id}:${period.id}`;
   const cached = serverCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.result;
@@ -434,10 +415,10 @@ async function cachedLeaderboard(
     return inFlight;
   }
 
-  const request = load()
+  const request = fetchUpstreamLeaderboard(platform, period, periods.completed, isHistorical)
     .then((result) => {
       if (result.status === 200) {
-        serverCache.set(cacheKey, { expiresAt: Date.now() + cacheMs, result });
+        serverCache.set(cacheKey, { expiresAt: Date.now() + SERVER_CACHE_MS, result });
         return result;
       }
 

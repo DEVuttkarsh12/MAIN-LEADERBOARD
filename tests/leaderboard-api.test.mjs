@@ -78,70 +78,19 @@ test("LUXDROP requests are read-only, scoped, and never leak the API key", async
   assert.deepEqual((await live.json()).completedPeriods.map((period) => period.id), ["2026-12-31", "2026-12-16", "2026-12-01"]);
 });
 
-test("CSBolt uses private header authentication, coin units, and the provider's board window", async (t) => {
-  process.env.CSBOLT_API_KEY = "csbolt-test-only-key";
-  let now = Date.parse("2026-12-19T12:00:00Z");
-  t.mock.method(Date, "now", () => now);
-  let status = "live";
+test("removed and unknown leaderboard selectors never contact an upstream API", async (t) => {
   let calls = 0;
-  t.mock.method(globalThis, "fetch", async (input, options) => {
+  t.mock.method(globalThis, "fetch", async () => {
     calls++;
-    const upstream = new Request(input, options);
-    assert.equal(upstream.url, "https://csbolt.gg/api/v1/leaderboard");
-    assert.equal(upstream.method, "GET");
-    assert.equal(upstream.body, null);
-    assert.equal(upstream.headers.get("x-api-key"), "csbolt-test-only-key");
-    return Response.json({
-      streamer: { name: "DirtyGamblers" },
-      currency: "coins",
-      coinsPerUsd: 1.75,
-      updatedAt: "2026-12-19T12:00:00Z",
-      leaderboard: {
-        status,
-        startsAt: "2026-12-18T22:15:00Z",
-        endsAt: "2027-01-01T22:15:00Z",
-        secondsLeft: 3600,
-        prizePool: 50000,
-        prizePoolUsd: 285.71,
-        prizesPaidBy: "streamer",
-      },
-      entries: [
-        { place: 2, name: "PrivateName", hidden: true, wagered: 50000, wageredUsd: 285.71 },
-        { place: 1, name: "PublicPlayer", hidden: false, wagered: 100000, wageredUsd: 571.43 },
-        { place: 6, name: "SixthPlayer", hidden: false, wagered: 1250 },
-      ],
-    });
+    throw new Error("No upstream request is expected");
   });
-
   const { default: worker } = await import("../dist/server/index.js");
-  const request = (path) => worker.fetch(new Request(`http://localhost${path}`), {}, { waitUntil() {}, passThroughOnException() {} });
-  for (status of ["live", "upcoming", "paused", "ended"]) {
-    now += 61000;
-    const response = await request("/api/leaderboard?platform=csbolt");
-    assert.equal(response.status, 200);
-    const data = await response.json();
-    assert.equal(data.platform, "csbolt");
-    assert.equal(data.currency, "coins");
-    assert.equal(data.prizePool, 500);
-    assert.equal(data.totalWagered, 1512.5);
-    assert.deepEqual(data.players.map((player) => player.rank), [1, 2, 6]);
-    assert.equal(data.players[0].points, 1000);
-    assert.equal(data.players[0].winnings, "250 coins");
-    assert.equal(data.players[1].name, "Hidden");
-    assert.equal(data.players[1].winnings, "150 coins");
-    assert.equal(data.players[2].winnings, "0 coins");
-    assert.equal(data.sourceWindow.from, Date.parse("2026-12-18T22:15:00Z"));
-    assert.equal(data.sourceWindow.to, Date.parse("2027-01-01T22:15:00Z"));
-    assert.equal(data.leaderboardStatus, status);
-    assert.equal(data.secondsLeft, 3600);
-    assert.equal(data.prizePoolLabel, "14-DAY PRIZE POOL");
-    assert.equal(data.payoutNote, "Prizes paid by DirtyGamblers.");
-    assert.deepEqual(data.completedPeriods, []);
-    assert.equal(JSON.stringify(data).includes("csbolt-test-only-key"), false);
-    assert.equal(JSON.stringify(data).includes("PrivateName"), false);
+  for (const platform of ["csbolt", "unknown"]) {
+    const response = await worker.fetch(new Request(`http://localhost/api/leaderboard?platform=${platform}`), {}, {
+      waitUntil() {}, passThroughOnException() {},
+    });
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), { players: [], error: "Unknown leaderboard platform." });
   }
-  assert.equal(calls, 4);
-  assert.equal((await request("/api/leaderboard?platform=csbolt&period=2026-12-01")).status, 404);
-  assert.equal((await request("/api/leaderboard?platform=unknown")).status, 400);
-  assert.equal(calls, 4);
+  assert.equal(calls, 0);
 });

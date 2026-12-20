@@ -20,6 +20,6 @@ export async function GET(request: Request) {
 
   return NextResponse.json(payload, {
     status,
-    headers: { ...RESPONSE_HEADERS, "X-Leaderboard-Refresh-Seconds": url.searchParams.get("platform") === "csbolt" ? "60" : String(CLIENT_REFRESH_SECONDS) },
+    headers: RESPONSE_HEADERS,
   });
 }

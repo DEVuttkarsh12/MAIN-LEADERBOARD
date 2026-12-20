@@ -98,23 +98,3 @@ test("fetchLeaderboard scopes urls by period and keeps the default route stable"
     "/api/leaderboard?period=2026-08-31",
   ]);
 });
-
-test("each platform keeps its own cached requests and responses", async (t) => {
-  t.mock.method(Date, "now", () => Date.parse("2028-01-01T00:00:00Z"));
-  const urls = [];
-  t.mock.method(globalThis, "fetch", async (url, options) => {
-    urls.push(url);
-    assert.equal(options.method, "GET");
-    const platform = String(url).includes("platform=csbolt") ? "csbolt" : "luxdrop";
-    return Response.json({ platform, players: [] });
-  });
-  const [luxdrop, csbolt] = await Promise.all([
-    fetchLeaderboard(),
-    fetchLeaderboard(undefined, "csbolt"),
-  ]);
-  assert.equal(luxdrop.platform, "luxdrop");
-  assert.equal(csbolt.platform, "csbolt");
-  assert.equal((await fetchLeaderboard()).platform, "luxdrop");
-  assert.equal((await fetchLeaderboard(undefined, "csbolt")).platform, "csbolt");
-  assert.deepEqual(urls, ["/api/leaderboard", "/api/leaderboard?platform=csbolt"]);
-});

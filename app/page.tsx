@@ -33,7 +33,6 @@ export default function Home() {
       </section>
 
       <LeaderboardBoard embedded />
-      <LeaderboardBoard embedded platformId="csbolt" />
 
       <section className="home-socials" aria-labelledby="social-title">
         <div className="social-heading">

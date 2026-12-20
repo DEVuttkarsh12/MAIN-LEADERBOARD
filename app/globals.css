@@ -538,7 +538,7 @@ a:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid 
   .brand-mark img { width: 56px; height: 56px; top: -12px; }
   .header-action { min-height: 40px; padding: 0 12px; }
   .header-action span { display: none; }
-  .mobile-nav { position: fixed; z-index: 120; left: 10px; right: 10px; bottom: 10px; min-height: 65px; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid rgba(255,255,255,.18); background: rgba(12,12,13,.94); box-shadow: 0 12px 40px #000; backdrop-filter: blur(18px); clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
+  .mobile-nav { position: fixed; z-index: 120; left: 10px; right: 10px; bottom: 10px; min-height: 65px; display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid rgba(255,255,255,.18); background: rgba(12,12,13,.94); box-shadow: 0 12px 40px #000; backdrop-filter: blur(18px); clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 12px 100%, 0 calc(100% - 12px)); }
   .mobile-nav-item { position: relative; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; color: #8f9096; font-family: var(--label); font-size: 10px; text-align: center; text-transform: uppercase; letter-spacing: 0; }
   .mobile-nav-item + .mobile-nav-item { border-left: 1px solid var(--line); }
   .mobile-nav-item b { color: #b9bac0; font-size: 12px; }
