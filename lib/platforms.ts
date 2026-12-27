@@ -7,13 +7,17 @@
  * LEAVING_SOON flag renders a small badge while a board is still live.
  */
 
-export type PlatformId = "luxdrop";
+export type PlatformId = "luxdrop" | "reels";
 
 export type LeaderboardPlatform = {
   id: PlatformId;
   label: string;
   shortLabel: string;
   websiteUrl: string;
+  leaderboardPath: string;
+  periodKind: "15-day" | "monthly";
+  timeZone: string;
+  prizePoolLabel: string;
   apiKeyEnv: string;
   urlEnv: string;
   codesEnv?: string;
@@ -37,6 +41,10 @@ export const LUXDROP: LeaderboardPlatform = {
   label: "LUXDROP",
   shortLabel: "LuxDrop",
   websiteUrl: "https://luxdrop.com/",
+  leaderboardPath: "/leaderboard",
+  periodKind: "15-day",
+  timeZone: "UTC",
+  prizePoolLabel: "15-DAY PRIZE POOL",
   apiKeyEnv: "LUXEDROP_API_KEY",
   urlEnv: "LUXEDROP_LEADERBOARD_URL",
   codesEnv: "LUXEDROP_AFFILIATE_CODES",
@@ -52,8 +60,30 @@ export const LUXDROP: LeaderboardPlatform = {
   leavingSoon: process.env.NEXT_PUBLIC_LUXEDROP_LEAVING_SOON === "true",
 };
 
+export const REELS: LeaderboardPlatform = {
+  id: "reels",
+  label: "Reels.IO",
+  shortLabel: "Reels.IO",
+  websiteUrl: "https://reels.io/",
+  leaderboardPath: "/reels",
+  periodKind: "monthly",
+  timeZone: "Europe/London",
+  prizePoolLabel: "MONTHLY PRIZE POOL",
+  apiKeyEnv: "REELS_API_KEY",
+  urlEnv: "REELS_LEADERBOARD_URL",
+  prizesEnv: "REELS_PRIZES",
+  periodStartEnv: "REELS_PERIOD_START",
+  defaultPeriodStart: "2026-12-01",
+  defaultUrl: "https://cryptox-crm.up.railway.app/api/v1/creator-api/wager",
+  defaultPrizes: [500, 250, 150, 50, 50],
+  maxPlayers: 11,
+  retiresAt: process.env.NEXT_PUBLIC_REELS_RETIRES_AT?.trim() || undefined,
+  leavingSoon: process.env.NEXT_PUBLIC_REELS_LEAVING_SOON === "true",
+};
+
 export const PLATFORM_BY_ID: Record<PlatformId, LeaderboardPlatform> = {
   luxdrop: LUXDROP,
+  reels: REELS,
 };
 
 export function resolvePlatformId(value: string | null | undefined): PlatformId | undefined {

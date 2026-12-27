@@ -1,5 +1,6 @@
-import { activePlatform, isPlatformActive, type LeaderboardPlatform } from "./platforms";
-import { leaderboardPeriods, type LeaderboardPeriod } from "./leaderboard-periods";
+import { activePlatform, isPlatformActive, PLATFORM_BY_ID, resolvePlatformId, type LeaderboardPlatform } from "./platforms";
+import { leaderboardPeriods, monthlyLeaderboardPeriods, type LeaderboardPeriod } from "./leaderboard-periods";
+import { getReelsLeaderboard } from "./reels";
 
 export type LeaderboardPlayer = {
   rank: number;
@@ -378,11 +379,11 @@ export async function getLeaderboard(options: {
   periodId: string | null;
   platformId?: string | null;
 }): Promise<LeaderboardApiResult> {
-  const platform = activePlatform();
-
-  if (options.platformId != null && options.platformId !== platform?.id) {
+  const requestedPlatform = resolvePlatformId(options.platformId);
+  if (options.platformId != null && !requestedPlatform) {
     return { status: 400, payload: { players: [], error: "Unknown leaderboard platform." } };
   }
+  const platform = requestedPlatform ? PLATFORM_BY_ID[requestedPlatform] : activePlatform();
 
   if (!platform || !isPlatformActive(platform)) {
     return {
@@ -391,7 +392,9 @@ export async function getLeaderboard(options: {
     };
   }
 
-  const periods = leaderboardPeriods(readPeriodStart(platform));
+  const periods = platform.periodKind === "monthly"
+    ? monthlyLeaderboardPeriods(readPeriodStart(platform), Date.now(), platform.timeZone)
+    : leaderboardPeriods(readPeriodStart(platform));
   const isHistorical = options.periodId !== null;
   const period = isHistorical
     ? periods.completed.find((entry) => entry.id === options.periodId)
@@ -415,7 +418,9 @@ export async function getLeaderboard(options: {
     return inFlight;
   }
 
-  const request = fetchUpstreamLeaderboard(platform, period, periods.completed, isHistorical)
+  const request = (platform.id === "reels"
+    ? getReelsLeaderboard(platform, period, periods.completed)
+    : fetchUpstreamLeaderboard(platform, period, periods.completed, isHistorical))
     .then((result) => {
       if (result.status === 200) {
         serverCache.set(cacheKey, { expiresAt: Date.now() + SERVER_CACHE_MS, result });

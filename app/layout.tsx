@@ -21,7 +21,7 @@ const labelFont = Space_Mono({
 
 export const metadata: Metadata = {
   title: "DirtyGamblers | Leaderboards",
-  description: "LuxDrop leaderboard rankings, prize pools, and community links from DirtyGamblers.",
+  description: "LuxDrop and Reels.IO leaderboard rankings, prize pools, and community links from DirtyGamblers.",
   other: {
     "codex-preview": "development",
   },

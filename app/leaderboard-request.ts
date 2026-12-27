@@ -41,9 +41,11 @@ const pending = new Map<string, Promise<LeaderboardResponse>>();
 // Reuse a recent read when moving between Home and Leaderboard.
 export async function fetchLeaderboard(
   period?: string,
+  platformId: PlatformId = "luxdrop",
 ): Promise<LeaderboardResponse> {
   const search = new URLSearchParams();
   if (period) search.set("period", period);
+  if (platformId !== "luxdrop") search.set("platform", platformId);
   const query = search.toString();
   const url = query ? `/api/leaderboard?${query}` : "/api/leaderboard";
   const sourceLabel = "Leaderboard";

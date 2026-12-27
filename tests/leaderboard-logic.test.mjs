@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { leaderboardPeriods } from "../lib/leaderboard-periods.ts";
-import { LUXDROP, activePlatform, isPlatformActive, prizePoolFor } from "../lib/platforms.ts";
+import { leaderboardPeriods, monthlyLeaderboardPeriods, periodDate } from "../lib/leaderboard-periods.ts";
+import { LUXDROP, REELS, activePlatform, isPlatformActive, prizePoolFor } from "../lib/platforms.ts";
 import { fetchLeaderboard, leaderboardRefreshMs } from "../app/leaderboard-request.ts";
 
 const at = (date) => Date.parse(`${date}T00:00:00Z`);
@@ -74,6 +74,26 @@ test("the LUXDROP platform pays the top seven and displays 11 players", () => {
   assert.deepEqual(LUXDROP.defaultPrizes, [575, 275, 150, 100, 50, 50, 50]);
 });
 
+test("Reels calendar months use London boundaries through rollover, daylight saving, and leap years", () => {
+  const december = monthlyLeaderboardPeriods("2026-12-01", at("2026-12-31"));
+  assert.deepEqual(december.current, { id: "2026-12-01", from: at("2026-12-01"), to: at("2027-01-01") });
+  assert.deepEqual(december.completed, []);
+  const january = monthlyLeaderboardPeriods("2026-12-01", at("2027-01-01"));
+  assert.equal(january.current.id, "2027-01-01");
+  assert.deepEqual(january.completed, [december.current]);
+  const march = monthlyLeaderboardPeriods("2026-12-01", at("2027-03-15")).current;
+  assert.equal(new Date(march.to).toISOString(), "2027-03-31T23:00:00.000Z");
+  assert.equal(periodDate(march.to - 1, "Europe/London"), "2027-03-31");
+  const october = monthlyLeaderboardPeriods("2026-12-01", at("2027-10-15")).current;
+  assert.equal(new Date(october.from).toISOString(), "2027-09-30T23:00:00.000Z");
+  assert.equal(new Date(october.to).toISOString(), "2027-11-01T00:00:00.000Z");
+  const february = monthlyLeaderboardPeriods("2026-12-01", at("2028-02-15")).current;
+  assert.equal((february.to - february.from) / 86400000, 29);
+  assert.equal(monthlyLeaderboardPeriods("bad", at("2026-12-27")).current.id, "2026-12-01");
+  assert.equal(prizePoolFor(REELS), 1000);
+  assert.deepEqual(REELS.defaultPrizes, [500, 250, 150, 50, 50]);
+});
+
 test("a platform disappears as soon as its configured retirement time passes", () => {
   assert.equal(activePlatform(Date.parse("2026-12-01T00:00:00Z"))?.id, "luxdrop");
   const retired = { ...LUXDROP, retiresAt: "2026-12-01T00:00:00Z" };
@@ -97,4 +117,21 @@ test("fetchLeaderboard scopes urls by period and keeps the default route stable"
     "/api/leaderboard",
     "/api/leaderboard?period=2026-08-31",
   ]);
+});
+
+test("LuxDrop and Reels never share cached data for the same period id", async (t) => {
+  t.mock.method(Date, "now", () => at("2028-01-01"));
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    urls.push(url);
+    assert.equal(options.method, "GET");
+    return Response.json({ platform: String(url).includes("platform=reels") ? "reels" : "luxdrop", players: [] });
+  });
+  const [luxdrop, reels] = await Promise.all([
+    fetchLeaderboard("2026-12-01"), fetchLeaderboard("2026-12-01", "reels"),
+  ]);
+  assert.equal(luxdrop.platform, "luxdrop");
+  assert.equal(reels.platform, "reels");
+  assert.equal((await fetchLeaderboard("2026-12-01", "reels")).platform, "reels");
+  assert.deepEqual(urls, ["/api/leaderboard?period=2026-12-01", "/api/leaderboard?period=2026-12-01&platform=reels"]);
 });

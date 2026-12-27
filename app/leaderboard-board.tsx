@@ -2,14 +2,16 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { leaderboardPeriods, type LeaderboardPeriod } from "../lib/leaderboard-periods";
-import { activePlatform, prizePoolFor, type LeaderboardPlatform } from "../lib/platforms";
+import { leaderboardPeriods, monthlyLeaderboardPeriods, type LeaderboardPeriod } from "../lib/leaderboard-periods";
+import { isPlatformActive, PLATFORM_BY_ID, prizePoolFor, type LeaderboardPlatform, type PlatformId } from "../lib/platforms";
 import { fetchLeaderboard, leaderboardRefreshMs, type Player, type SourceWindow, type LeaderboardResponse } from "./leaderboard-request";
 import { useEffect, useMemo, useState } from "react";
 import { PlatformLogo } from "./site-shell";
 
 function configuredSourceWindow(platform: LeaderboardPlatform): SourceWindow {
-  const current = leaderboardPeriods(platform.defaultPeriodStart).current;
+  const current = (platform.periodKind === "monthly"
+    ? monthlyLeaderboardPeriods(platform.defaultPeriodStart, Date.now(), platform.timeZone)
+    : leaderboardPeriods(platform.defaultPeriodStart)).current;
   return { from: current.from, to: current.to };
 }
 
@@ -34,7 +36,7 @@ function formatCompactCurrency(value: number) {
   }).format(value);
 }
 
-function formatDate(value?: number) {
+function formatDate(value?: number, timeZone = "UTC") {
   if (!value || !Number.isFinite(value)) {
     return "Live";
   }
@@ -43,7 +45,7 @@ function formatDate(value?: number) {
     month: "short",
     day: "numeric",
     year: "numeric",
-    timeZone: "UTC",
+    timeZone,
   }).format(new Date(value));
 }
 
@@ -62,7 +64,7 @@ function validSourceWindow(sourceWindow: SourceWindow | undefined, platform: Lea
 
 function formatDateRange(sourceWindow: SourceWindow, platform: LeaderboardPlatform) {
   const validWindow = validSourceWindow(sourceWindow, platform);
-  return `${formatDate(validWindow.from)} - ${formatDate(Number(validWindow.to) - 1)}`;
+  return `${formatDate(validWindow.from, platform.timeZone)} - ${formatDate(Number(validWindow.to) - 1, platform.timeZone)}`;
 }
 
 function formatUpdatedAt(value?: number) {
@@ -109,12 +111,16 @@ function maskedPlayerName(name: string) {
     .join("");
 }
 
-export default function LeaderboardBoard({ embedded = false }: { embedded?: boolean }) {
-  const platform = activePlatform();
+function sectionId(platform: LeaderboardPlatform, suffix: string) {
+  return platform.id === "luxdrop" ? suffix : `${platform.id}-${suffix}`;
+}
 
-  if (!platform) {
+export default function LeaderboardBoard({ embedded = false, platformId = "luxdrop" }: { embedded?: boolean; platformId?: PlatformId }) {
+  const platform = PLATFORM_BY_ID[platformId];
+
+  if (!isPlatformActive(platform)) {
     return (
-      <div id="live-leaderboard" className={embedded ? "leaderboard-content leaderboard-embedded" : "leaderboard-content"}>
+      <div id={sectionId(platform, "live-leaderboard")} className={embedded ? "leaderboard-content leaderboard-embedded" : "leaderboard-content"}>
         <section className="leaderboard-hero">
           <div className="leaderboard-hero-copy">
             <h2 className="leaderboard-title">LEADERBOARD</h2>
@@ -125,7 +131,7 @@ export default function LeaderboardBoard({ embedded = false }: { embedded?: bool
     );
   }
 
-  return <LiveLeaderboard platform={platform} embedded={embedded} />;
+  return <LiveLeaderboard key={platform.id} platform={platform} embedded={embedded} />;
 }
 
 function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform; embedded: boolean }) {
@@ -152,7 +158,7 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
       setError(null);
 
       try {
-        const data = await fetchLeaderboard();
+        const data = await fetchLeaderboard(undefined, platform.id);
 
         if (isActive) {
           const loadedPlayers = Array.isArray(data.players) ? data.players : [];
@@ -212,8 +218,8 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
   }, [sourceWindow, platform]);
 
   const podiumOrder = useMemo(() => {
-    const topThree = players.slice(0, 3);
-    return [topThree[1], topThree[0], topThree[2]].filter((player): player is Player => Boolean(player));
+    return [2, 1, 3].map((rank) => players.find((player) => player.rank === rank))
+      .filter((player): player is Player => Boolean(player));
   }, [players]);
 
   const filteredPlayers = useMemo(() => {
@@ -226,9 +232,9 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
   }, [players, query, view]);
 
   return (
-    <div id="live-leaderboard" className={embedded ? "leaderboard-content leaderboard-embedded" : "leaderboard-content"}>
+    <div id={sectionId(platform, "live-leaderboard")} className={embedded ? "leaderboard-content leaderboard-embedded" : "leaderboard-content"}>
 
-      <section className="leaderboard-hero" aria-labelledby="leaderboard-title">
+      <section className="leaderboard-hero" aria-labelledby={sectionId(platform, "leaderboard-title")}>
         {!embedded && <div className="leaderboard-floaters" aria-hidden="true">
           <Image className="leaderboard-floater leaderboard-floater-car" src="/floating/leaderboard-sports-car.png" alt="" width={1885} height={628} unoptimized />
           <Image className="leaderboard-floater leaderboard-floater-watch" src="/floating/leaderboard-watch.png" alt="" width={749} height={1000} unoptimized />
@@ -237,15 +243,15 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
         </div>}
         <div className="leaderboard-hero-copy">
           <PlatformLogo className="platform-logo-hero" platform={platform} />
-          <Title id="leaderboard-title" className="leaderboard-title">LEADERBOARD</Title>
+          <Title id={sectionId(platform, "leaderboard-title")} className="leaderboard-title">LEADERBOARD</Title>
           {platform.leavingSoon && <p className="leaving-soon">Leaving soon</p>}
-          <p className="leaderboard-period">{formatDateRange(sourceWindow, platform)}</p>
+          <p className="leaderboard-period">{formatDateRange(sourceWindow, platform)}{platform.timeZone !== "UTC" && " · London time"}</p>
           <div className="leaderboard-summary">
-            <div className="leaderboard-prize"><span>15-DAY PRIZE POOL</span><strong>{formatCurrency(prizePool)}</strong></div>
+            <div className="leaderboard-prize"><span>{platform.prizePoolLabel}</span><strong>{formatCurrency(prizePool)}</strong></div>
             <div className="leaderboard-countdown"><span>TIME REMAINING</span><strong>{countdown}</strong></div>
           </div>
           <p className="leaderboard-updated">{isLoading ? "Updating rankings..." : error ? "Rankings unavailable" : `Updated ${formatUpdatedAt(updatedAt)} UTC`}</p>
-          {embedded && <Link className="leaderboard-full-link" href="/leaderboard">Full leaderboard <b aria-hidden="true">-&gt;</b></Link>}
+          {embedded && <Link className="leaderboard-full-link" href={platform.leaderboardPath}>Full leaderboard <b aria-hidden="true">-&gt;</b></Link>}
         </div>
       </section>
 
@@ -256,9 +262,9 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
         <div className="stats-live"><i /> <span>{isLoading ? "UPDATING" : error ? "OFFLINE" : "LIVE"}</span></div>
       </div>
 
-      {podiumOrder.length > 0 && <section className="podium-section" aria-labelledby="podium-title">
+      {podiumOrder.length > 0 && <section className="podium-section" aria-labelledby={sectionId(platform, "podium-title")}>
         <div className="podium-heading">
-          <div><h2 id="podium-title">TOP <em>THREE.</em></h2></div>
+          <div><h2 id={sectionId(platform, "podium-title")}>TOP <em>THREE.</em></h2></div>
         </div>
         <div className="podium-grid">
           {podiumOrder.length > 0 ? podiumOrder.map((player) => (
@@ -272,9 +278,9 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
         </div>
       </section>}
 
-      <section className="rankings-section" aria-labelledby="rankings-title">
+      <section className="rankings-section" aria-labelledby={sectionId(platform, "rankings-title")}>
         <div className="rankings-topbar">
-          <div><h2 id="rankings-title">ALL <em>PLAYERS.</em></h2></div>
+          <div><h2 id={sectionId(platform, "rankings-title")}>ALL <em>PLAYERS.</em></h2></div>
           <label className="funky-search">
             <span aria-hidden="true">?</span>
             <input type="search" aria-label="Find a player" placeholder="FIND PLAYER..." value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -286,7 +292,7 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
           <button type="button" className={view === "top6" ? "active" : ""} onClick={() => setView("top6")} aria-pressed={view === "top6"}>Top 6 <span>{Math.min(players.length, 6)}</span></button>
         </div>
 
-        <PlayerRows players={filteredPlayers} label="player rankings" emptyMessage={isLoading ? "LOADING LIVE DATA..." : error ? error : query ? "NO MATCHING PLAYERS." : "NO PLAYERS THIS PERIOD YET."} />
+        <PlayerRows players={filteredPlayers} label={`${platform.label} player rankings`} emptyMessage={isLoading ? "LOADING LIVE DATA..." : error ? error : query ? "NO MATCHING PLAYERS." : "NO PLAYERS THIS PERIOD YET."} />
       </section>
 
       <PreviousLeaderboards periods={completedPeriods} loading={isLoading} error={error} platform={platform} />
@@ -324,11 +330,11 @@ function PreviousLeaderboards({ periods, loading, error, platform }: { periods: 
   const period = periods.find((entry) => entry.id === selected) ?? periods[0];
 
   return (
-    <section className="leaderboard-history" aria-labelledby="history-title">
+    <section className="leaderboard-history" aria-labelledby={sectionId(platform, "history-title")}>
       <div className="history-inner">
         <div className="history-heading">
           <span className="section-code">PAST PHASES</span>
-          <h2 id="history-title">PREVIOUS <em>LEADERBOARDS.</em></h2>
+          <h2 id={sectionId(platform, "history-title")}>PREVIOUS <em>LEADERBOARDS.</em></h2>
         </div>
         {period ? (
           <>
@@ -342,7 +348,7 @@ function PreviousLeaderboards({ periods, loading, error, platform }: { periods: 
         ) : (
           <div className="history-empty" role="status">
             <strong>{loading ? "Checking previous leaderboards..." : error ? "Previous leaderboards are unavailable." : "No completed leaderboards yet."}</strong>
-            {!loading && !error && <p>The first results will appear here when the current 15-day phase ends.</p>}
+            {!loading && !error && <p>The first results will appear here when the current {platform.periodKind === "monthly" ? "monthly" : "15-day"} phase ends.</p>}
           </div>
         )}
       </div>
@@ -356,18 +362,18 @@ function HistoricalResults({ period, label, platform }: { period: LeaderboardPer
 
   useEffect(() => {
     let active = true;
-    void fetchLeaderboard(period.id).then((result) => {
+    void fetchLeaderboard(period.id, platform.id).then((result) => {
       if (active) setData(result);
     }).catch((cause: unknown) => {
       if (active) setError(cause instanceof Error ? cause.message : "Previous leaderboard is unavailable.");
     });
     return () => { active = false; };
-  }, [period.id]);
+  }, [period.id, platform.id]);
 
   return (
     <div className="history-results" aria-busy={!data && !error}>
       <p className="history-period">{label} &middot; {formatDateRange(period, platform)} &middot; Completed</p>
-      <PlayerRows players={data?.players ?? []} label="Previous player rankings" emptyMessage={error ?? (data ? "NO PLAYERS IN THIS PERIOD." : "LOADING PREVIOUS RESULTS...")} />
+      <PlayerRows players={data?.players ?? []} label={`${platform.label} previous player rankings`} emptyMessage={error ?? (data ? "NO PLAYERS IN THIS PERIOD." : "LOADING PREVIOUS RESULTS...")} />
     </div>
   );
 }

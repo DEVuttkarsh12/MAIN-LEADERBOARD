@@ -49,3 +49,50 @@ export function leaderboardPeriods(start: string | undefined, now = Date.now()) 
     completed: completed.reverse(),
   };
 }
+
+export function periodDate(timestamp: number, timeZone = "UTC"): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+  }).formatToParts(timestamp);
+  const value = (type: string) => parts.find((part) => part.type === type)!.value;
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
+function midnightInZone(year: number, month: number, timeZone: string): number {
+  const localMidnight = Date.UTC(year, month, 1);
+  let timestamp = localMidnight;
+  const formatter = new Intl.DateTimeFormat("en-GB", {
+    timeZone, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23",
+  });
+  // Resolve the zone's UTC offset at the boundary, including daylight saving.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const parts = formatter.formatToParts(timestamp);
+    const value = (type: string) => Number(parts.find((part) => part.type === type)!.value);
+    const rendered = Date.UTC(value("year"), value("month") - 1, value("day"), value("hour"), value("minute"), value("second"));
+    const correction = localMidnight - rendered;
+    timestamp += correction;
+    if (correction === 0) break;
+  }
+  return timestamp;
+}
+
+/** Calendar months in the provider's time zone; `to` is exclusive. */
+export function monthlyLeaderboardPeriods(start: string | undefined, now = Date.now(), timeZone = "Europe/London") {
+  const parsed = parseDateOnly(start);
+  const anchor = new Date(parsed !== undefined && new Date(parsed).getUTCDate() === 1
+    ? parsed : Date.UTC(2026, 11, 1));
+  let year = anchor.getUTCFullYear();
+  let month = anchor.getUTCMonth();
+  let from = midnightInZone(year, month, timeZone);
+  let to = midnightInZone(year, month + 1, timeZone);
+  const completed: LeaderboardPeriod[] = [];
+  while (now >= to) {
+    completed.push({ id: periodDate(from, timeZone), from, to });
+    month++;
+    if (month === 12) { year++; month = 0; }
+    from = to;
+    to = midnightInZone(year, month + 1, timeZone);
+  }
+  return { current: { id: periodDate(from, timeZone), from, to }, completed: completed.reverse() };
+}
