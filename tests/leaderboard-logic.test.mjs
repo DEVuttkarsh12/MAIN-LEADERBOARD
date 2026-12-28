@@ -55,6 +55,7 @@ test("GEMBLR accepts its documented response shapes and never invents missing ra
   payload = { error: "gemblr-test-only-key: private provider details" };
   result = await getGemblrLeaderboard(GEMBLR);
   assert.equal(result.status, 503);
+  assert.equal(result.payload.upstreamStatus, 429);
   assert.equal(JSON.stringify(result).includes("gemblr-test-only-key"), false);
 });
 

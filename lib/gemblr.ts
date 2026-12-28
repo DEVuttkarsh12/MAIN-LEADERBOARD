@@ -29,7 +29,14 @@ export async function getGemblrLeaderboard(platform: LeaderboardPlatform): Promi
       headers: { accept: "application/json", Authorization: `Bearer ${key}` },
       signal: AbortSignal.timeout(10000),
     });
-    if (!response.ok) return { status: 503, payload: { players: [], error: "GEMBLR leaderboard data is temporarily unavailable." } };
+    if (!response.ok) return {
+      status: 503,
+      payload: {
+        players: [], error: "GEMBLR leaderboard data is temporarily unavailable.",
+        upstreamStatus: response.status,
+        upstreamContentType: response.headers.get("content-type"),
+      },
+    };
     const payload: unknown = await response.json();
     const boards = Array.isArray(payload) ? payload : [payload];
     if (boards.length === 0) return { status: 404, payload: { players: [], error: "No GEMBLR leaderboard is linked to this key." } };
