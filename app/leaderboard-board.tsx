@@ -2,16 +2,15 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { leaderboardPeriods, monthlyLeaderboardPeriods, type LeaderboardPeriod } from "../lib/leaderboard-periods";
+import { leaderboardPeriods, type LeaderboardPeriod } from "../lib/leaderboard-periods";
 import { isPlatformActive, PLATFORM_BY_ID, prizePoolFor, type LeaderboardPlatform, type PlatformId } from "../lib/platforms";
 import { fetchLeaderboard, leaderboardRefreshMs, type Player, type SourceWindow, type LeaderboardResponse } from "./leaderboard-request";
 import { useEffect, useMemo, useState } from "react";
 import { PlatformLogo } from "./site-shell";
 
 function configuredSourceWindow(platform: LeaderboardPlatform): SourceWindow {
-  const current = (platform.periodKind === "monthly"
-    ? monthlyLeaderboardPeriods(platform.defaultPeriodStart, Date.now(), platform.timeZone)
-    : leaderboardPeriods(platform.defaultPeriodStart)).current;
+  if (platform.periodKind === "upstream") return {};
+  const current = leaderboardPeriods(platform.defaultPeriodStart).current;
   return { from: current.from, to: current.to };
 }
 
@@ -50,6 +49,7 @@ function formatDate(value?: number, timeZone = "UTC") {
 }
 
 function validSourceWindow(sourceWindow: SourceWindow | undefined, platform: LeaderboardPlatform): SourceWindow {
+  if (platform.periodKind === "upstream") return sourceWindow ?? {};
   if (
     sourceWindow &&
     Number.isFinite(sourceWindow.from) &&
@@ -64,6 +64,13 @@ function validSourceWindow(sourceWindow: SourceWindow | undefined, platform: Lea
 
 function formatDateRange(sourceWindow: SourceWindow, platform: LeaderboardPlatform) {
   const validWindow = validSourceWindow(sourceWindow, platform);
+  if (platform.periodKind === "upstream") {
+    if (!Number.isFinite(validWindow.to)) return "Live leaderboard";
+    const end = new Intl.DateTimeFormat("en-US", {
+      month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC",
+    }).format(new Date(Number(validWindow.to)));
+    return `Ends ${end} UTC`;
+  }
   return `${formatDate(validWindow.from, platform.timeZone)} - ${formatDate(Number(validWindow.to) - 1, platform.timeZone)}`;
 }
 
@@ -81,6 +88,7 @@ function formatUpdatedAt(value?: number) {
 
 function periodCountdown(now: Date, sourceWindow: SourceWindow, platform: LeaderboardPlatform) {
   const validWindow = validSourceWindow(sourceWindow, platform);
+  if (!Number.isFinite(validWindow.to)) return "--D : --H";
   const remainingMs = Math.max(0, Number(validWindow.to) - now.getTime());
   const days = Math.floor(remainingMs / (24 * 60 * 60 * 1000));
   const hours = Math.floor((remainingMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
@@ -144,9 +152,11 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
   const [error, setError] = useState<string | null>(null);
   const [sourceWindow, setSourceWindow] = useState<SourceWindow>(() => configuredSourceWindow(platform));
   const [updatedAt, setUpdatedAt] = useState<number | undefined>(undefined);
-  const [prizePool, setPrizePool] = useState(() => prizePoolFor(platform));
+  const [prizePool, setPrizePool] = useState<number | null>(() => platform.periodKind === "upstream" ? null : prizePoolFor(platform));
+  const [prizePoolLabel, setPrizePoolLabel] = useState(platform.prizePoolLabel);
   const [totalWagered, setTotalWagered] = useState(0);
   const [countdown, setCountdown] = useState("--D : --H");
+  const [hasEnded, setHasEnded] = useState(false);
 
   useEffect(() => {
     let isActive = true;
@@ -169,7 +179,8 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
           setSourceWindow(validSourceWindow(data.sourceWindow, platform));
           setUpdatedAt(data.sourceWindow?.updatedAt);
           setCompletedPeriods(data.completedPeriods ?? []);
-          setPrizePool(typeof data.prizePool === "number" ? data.prizePool : prizePoolFor(platform));
+          setPrizePool(typeof data.prizePool === "number" ? data.prizePool : platform.periodKind === "upstream" ? null : prizePoolFor(platform));
+          setPrizePoolLabel(data.prizePoolLabel ?? platform.prizePoolLabel);
         }
       } catch (loadError) {
         if (isActive) {
@@ -208,7 +219,9 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
 
   useEffect(() => {
     function refreshCountdown() {
-      setCountdown(periodCountdown(new Date(), sourceWindow, platform));
+      const now = new Date();
+      setCountdown(periodCountdown(now, sourceWindow, platform));
+      setHasEnded(Number.isFinite(sourceWindow.to) && now.getTime() >= Number(sourceWindow.to));
     }
 
     refreshCountdown();
@@ -231,6 +244,9 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
     });
   }, [players, query, view]);
 
+  const displayedPool = prizePool === null ? (isLoading ? "Checking..." : "—") : formatCurrency(prizePool);
+  const hasEnd = Number.isFinite(sourceWindow.to);
+
   return (
     <div id={sectionId(platform, "live-leaderboard")} className={embedded ? "leaderboard-content leaderboard-embedded" : "leaderboard-content"}>
 
@@ -245,10 +261,10 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
           <PlatformLogo className="platform-logo-hero" platform={platform} />
           <Title id={sectionId(platform, "leaderboard-title")} className="leaderboard-title">LEADERBOARD</Title>
           {platform.leavingSoon && <p className="leaving-soon">Leaving soon</p>}
-          <p className="leaderboard-period">{formatDateRange(sourceWindow, platform)}{platform.timeZone !== "UTC" && " · London time"}</p>
+          <p className="leaderboard-period">{formatDateRange(sourceWindow, platform)}</p>
           <div className="leaderboard-summary">
-            <div className="leaderboard-prize"><span>{platform.prizePoolLabel}</span><strong>{formatCurrency(prizePool)}</strong></div>
-            <div className="leaderboard-countdown"><span>TIME REMAINING</span><strong>{countdown}</strong></div>
+            <div className="leaderboard-prize"><span>{prizePoolLabel}</span><strong>{displayedPool}</strong></div>
+            <div className="leaderboard-countdown"><span>{!isLoading && !hasEnd ? "NO SCHEDULED END" : hasEnded ? "ENDED" : "TIME REMAINING"}</span><strong>{countdown}</strong></div>
           </div>
           <p className="leaderboard-updated">{isLoading ? "Updating rankings..." : error ? "Rankings unavailable" : `Updated ${formatUpdatedAt(updatedAt)} UTC`}</p>
           {embedded && <Link className="leaderboard-full-link" href={platform.leaderboardPath}>Full leaderboard <b aria-hidden="true">-&gt;</b></Link>}
@@ -258,8 +274,8 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
       <div className="leaderboard-stats" aria-label="Leaderboard statistics">
         <div><span>TOP</span><strong>{platform.maxPlayers}</strong></div>
         <div><span>TOTAL WAGERED</span><strong>{formatCompactCurrency(totalWagered)}</strong></div>
-        <div><span>PRIZE POOL</span><strong>{formatCurrency(prizePool)}</strong></div>
-        <div className="stats-live"><i /> <span>{isLoading ? "UPDATING" : error ? "OFFLINE" : "LIVE"}</span></div>
+        <div><span>PRIZE POOL</span><strong>{displayedPool}</strong></div>
+        <div className="stats-live"><i /> <span>{isLoading ? "UPDATING" : error ? "OFFLINE" : hasEnded ? "ENDED" : "LIVE"}</span></div>
       </div>
 
       {podiumOrder.length > 0 && <section className="podium-section" aria-labelledby={sectionId(platform, "podium-title")}>
@@ -347,8 +363,8 @@ function PreviousLeaderboards({ periods, loading, error, platform }: { periods: 
           </>
         ) : (
           <div className="history-empty" role="status">
-            <strong>{loading ? "Checking previous leaderboards..." : error ? "Previous leaderboards are unavailable." : "No completed leaderboards yet."}</strong>
-            {!loading && !error && <p>The first results will appear here when the current {platform.periodKind === "monthly" ? "monthly" : "15-day"} phase ends.</p>}
+            <strong>{loading ? "Checking previous leaderboards..." : error ? "Previous leaderboards are unavailable." : platform.periodKind === "upstream" ? "No previous leaderboards available." : "No completed leaderboards yet."}</strong>
+            {!loading && !error && <p>{platform.periodKind === "upstream" ? "GEMBLR provides the current race only." : "The first results will appear here when the current 15-day phase ends."}</p>}
           </div>
         )}
       </div>

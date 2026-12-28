@@ -33,7 +33,7 @@ export default function Home() {
       </section>
 
       <LeaderboardBoard embedded />
-      <LeaderboardBoard embedded platformId="reels" />
+      <LeaderboardBoard embedded platformId="gemblr" />
 
       <section className="home-socials" aria-labelledby="social-title">
         <div className="social-heading">

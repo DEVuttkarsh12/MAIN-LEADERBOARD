@@ -85,7 +85,7 @@ test("removed and unknown leaderboard selectors never contact an upstream API", 
     throw new Error("No upstream request is expected");
   });
   const { default: worker } = await import("../dist/server/index.js");
-  for (const platform of ["csbolt", "unknown"]) {
+  for (const platform of ["csbolt", "reels", "unknown"]) {
     const response = await worker.fetch(new Request(`http://localhost/api/leaderboard?platform=${platform}`), {}, {
       waitUntil() {}, passThroughOnException() {},
     });
@@ -95,74 +95,53 @@ test("removed and unknown leaderboard selectors never contact an upstream API", 
   assert.equal(calls, 0);
 });
 
-test("Reels reads monthly USD wagers with private Bearer auth, original ranks, history, and safe failures", async (t) => {
-  process.env.REELS_API_KEY = "reels-test-only-key";
-  process.env.REELS_PERIOD_START = "2026-12-01";
-  let now = Date.parse("2026-12-27T12:00:00Z");
+test("GEMBLR preserves USD payouts and provider dates, and coalesces and backs off reads", async (t) => {
+  process.env.GEMBLR_API_KEY = "gemblr-test-only-key";
+  let now = Date.parse("2026-12-28T12:00:00Z");
   t.mock.method(Date, "now", () => now);
   let calls = 0;
-  let mode = "valid";
-  const windows = [];
+  let fail = false;
   t.mock.method(globalThis, "fetch", async (input, options) => {
     calls++;
     const request = new Request(input, options);
-    const url = new URL(request.url);
+    assert.equal(request.url, "https://api.gemblr.com/users/me/leaderboards");
     assert.equal(request.method, "GET");
     assert.equal(request.body, null);
-    assert.equal(request.headers.get("authorization"), "Bearer reels-test-only-key");
-    assert.equal(request.headers.has("x-api-key"), false);
-    assert.equal(url.origin + url.pathname, "https://cryptox-crm.up.railway.app/api/v1/creator-api/wager");
-    assert.deepEqual([...url.searchParams.keys()], ["from", "to"]);
-    windows.push([url.searchParams.get("from"), url.searchParams.get("to")]);
-    if (mode === "failure") return new Response("reels-test-only-key: private upstream error", { status: 401 });
-    return Response.json({
-      from: mode === "bad-window" ? "2020-01-01" : url.searchParams.get("from"),
-      to: url.searchParams.get("to"), timeZone: "Europe/London", currency: "USD",
-      updatedAt: new Date(now).toISOString(), playerCount: 13, totalWager: "3210.98",
-      players: Array.from({ length: 13 }, (_, index) => ({
-        rank: index + 1, id: String(index + 1).padStart(16, "0"),
-        nickname: index === 5 ? null : `Nickname${index + 1}`,
-        wager: String(1000.25 - index),
-      })).reverse(),
-    });
+    assert.equal(request.headers.get("authorization"), "Bearer gemblr-test-only-key");
+    if (fail) return new Response("gemblr-test-only-key: private failure", { status: 429 });
+    return Response.json([{ name: "DirtyGamblers $1,500 Monthly Race", endsAt: "2027-01-27T04:30:00+05:30", standings: [
+      { position: 2, username: "SecondPlayer", wageredUsd: 120.4, prizeUsd: 300 },
+      { position: 4, username: "FourthPlayer", wageredUsd: 10, prizeUsd: null },
+      { position: 1, username: "FirstPlayer", wageredUsd: 500.25, prizeUsd: 750 },
+    ] }]);
   });
   const { default: worker } = await import("../dist/server/index.js");
   const request = (path) => worker.fetch(new Request(`http://localhost${path}`), {}, { waitUntil() {}, passThroughOnException() {} });
-  const [first, coalesced] = await Promise.all([request("/api/leaderboard?platform=reels"), request("/api/leaderboard?platform=reels")]);
+  const [first, concurrent] = await Promise.all([request("/api/leaderboard?platform=gemblr"), request("/api/leaderboard?platform=gemblr")]);
   assert.equal(first.status, 200);
-  assert.equal(coalesced.status, 200);
+  assert.equal(concurrent.status, 200);
   assert.equal(calls, 1);
   const data = await first.json();
-  assert.equal(data.platform, "reels");
+  assert.equal(data.platform, "gemblr");
   assert.equal(data.currency, "USD");
-  assert.equal(data.players.length, 11);
-  assert.deepEqual(data.players.map((player) => player.rank), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
-  assert.deepEqual(data.players.slice(0, 6).map((player) => player.winnings), ["$500", "$250", "$150", "$50", "$50", "$0"]);
-  assert.equal(data.players[0].points, 1000.25);
-  assert.equal(data.players[5].name, "0000000000000006");
-  assert.equal(data.prizePool, 1000);
-  assert.equal(data.totalPlayers, 13);
-  assert.equal(data.totalWagered, 3210.98);
-  assert.equal(data.sourceWindow.from, Date.parse("2026-12-01T00:00:00Z"));
-  assert.equal(data.sourceWindow.to, Date.parse("2027-01-01T00:00:00Z"));
-  assert.equal(data.sourceWindow.timeZone, "Europe/London");
+  assert.equal(data.prizePool, 1500);
+  assert.equal(data.prizePoolLabel, "MONTHLY PRIZE POOL");
+  assert.deepEqual(data.players.map((player) => player.rank), [1, 2, 4]);
+  assert.deepEqual(data.players.map((player) => player.winnings), ["$750", "$300", "—"]);
+  assert.equal(data.totalWagered, 630.65);
+  assert.equal(data.totalPlayers, 3);
+  assert.equal(data.sourceWindow.from, undefined);
+  assert.equal(data.sourceWindow.to, Date.parse("2027-01-26T23:00:00Z"));
   assert.deepEqual(data.completedPeriods, []);
-  assert.equal(JSON.stringify(data).includes("reels-test-only-key"), false);
-  assert.equal((await request("/api/leaderboard?platform=reels&period=2026-11-01")).status, 404);
+  assert.equal(JSON.stringify(data).includes("gemblr-test-only-key"), false);
+  assert.equal((await request("/api/leaderboard?platform=gemblr&period=2026-12-01")).status, 404);
   assert.equal(calls, 1);
-  now = Date.parse("2027-01-02T12:00:00Z");
-  const current = await (await request("/api/leaderboard?platform=reels")).json();
-  assert.deepEqual(current.completedPeriods.map((period) => period.id), ["2026-12-01"]);
-  assert.equal((await request("/api/leaderboard?platform=reels&period=2026-12-01")).status, 200);
-  assert.deepEqual(windows.slice(0, 3), [["2026-12-01", "2026-12-31"], ["2027-01-01", "2027-01-31"], ["2026-12-01", "2026-12-31"]]);
-  now = Date.parse("2027-03-15T12:00:00Z");
-  mode = "bad-window";
-  assert.equal((await request("/api/leaderboard?platform=reels")).status, 502);
-  assert.deepEqual(windows.at(-1), ["2027-03-01", "2027-03-31"]);
-  mode = "failure";
-  const failure = await request("/api/leaderboard?platform=reels");
-  assert.equal(failure.status, 503);
-  const failureText = await failure.text();
-  assert.equal(failureText.includes("reels-test-only-key"), false);
-  assert.equal(failureText.includes("private upstream error"), false);
+  now += 300001;
+  fail = true;
+  const stale = await (await request("/api/leaderboard?platform=gemblr")).json();
+  assert.equal(stale.stale, true);
+  assert.equal(stale.prizePool, 1500);
+  assert.equal(calls, 2);
+  assert.equal((await (await request("/api/leaderboard?platform=gemblr")).json()).stale, true);
+  assert.equal(calls, 2);
 });

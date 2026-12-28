@@ -7,7 +7,7 @@
  * LEAVING_SOON flag renders a small badge while a board is still live.
  */
 
-export type PlatformId = "luxdrop" | "reels";
+export type PlatformId = "luxdrop" | "gemblr";
 
 export type LeaderboardPlatform = {
   id: PlatformId;
@@ -15,16 +15,16 @@ export type LeaderboardPlatform = {
   shortLabel: string;
   websiteUrl: string;
   leaderboardPath: string;
-  periodKind: "15-day" | "monthly";
+  periodKind: "15-day" | "upstream";
   timeZone: string;
   prizePoolLabel: string;
   apiKeyEnv: string;
   urlEnv: string;
   codesEnv?: string;
   defaultCodes?: string[];
-  prizesEnv: string;
-  periodStartEnv: string;
-  defaultPeriodStart: string;
+  prizesEnv?: string;
+  periodStartEnv?: string;
+  defaultPeriodStart?: string;
   defaultUrl: string;
   defaultPrizes: number[];
   maxPlayers: number;
@@ -60,30 +60,28 @@ export const LUXDROP: LeaderboardPlatform = {
   leavingSoon: process.env.NEXT_PUBLIC_LUXEDROP_LEAVING_SOON === "true",
 };
 
-export const REELS: LeaderboardPlatform = {
-  id: "reels",
-  label: "Reels.IO",
-  shortLabel: "Reels.IO",
-  websiteUrl: "https://reels.io/",
-  leaderboardPath: "/reels",
-  periodKind: "monthly",
-  timeZone: "Europe/London",
-  prizePoolLabel: "MONTHLY PRIZE POOL",
-  apiKeyEnv: "REELS_API_KEY",
-  urlEnv: "REELS_LEADERBOARD_URL",
-  prizesEnv: "REELS_PRIZES",
-  periodStartEnv: "REELS_PERIOD_START",
-  defaultPeriodStart: "2026-12-01",
-  defaultUrl: "https://cryptox-crm.up.railway.app/api/v1/creator-api/wager",
-  defaultPrizes: [500, 250, 150, 50, 50],
+export const GEMBLR: LeaderboardPlatform = {
+  id: "gemblr",
+  label: "GEMBLR",
+  shortLabel: "GEMBLR",
+  websiteUrl: "https://gemblr.com/",
+  leaderboardPath: "/gemblr",
+  periodKind: "upstream",
+  timeZone: "UTC",
+  prizePoolLabel: "PRIZE POOL",
+  apiKeyEnv: "GEMBLR_API_KEY",
+  urlEnv: "GEMBLR_LEADERBOARD_URL",
+  defaultUrl: "https://api.gemblr.com/users/me/leaderboards",
+  // GEMBLR supplies each participant's actual prize; never inherit another race's payouts.
+  defaultPrizes: [],
   maxPlayers: 11,
-  retiresAt: process.env.NEXT_PUBLIC_REELS_RETIRES_AT?.trim() || undefined,
-  leavingSoon: process.env.NEXT_PUBLIC_REELS_LEAVING_SOON === "true",
+  retiresAt: process.env.NEXT_PUBLIC_GEMBLR_RETIRES_AT?.trim() || undefined,
+  leavingSoon: process.env.NEXT_PUBLIC_GEMBLR_LEAVING_SOON === "true",
 };
 
 export const PLATFORM_BY_ID: Record<PlatformId, LeaderboardPlatform> = {
   luxdrop: LUXDROP,
-  reels: REELS,
+  gemblr: GEMBLR,
 };
 
 export function resolvePlatformId(value: string | null | undefined): PlatformId | undefined {

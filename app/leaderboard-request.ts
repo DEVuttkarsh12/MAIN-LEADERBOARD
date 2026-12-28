@@ -24,7 +24,8 @@ export type LeaderboardResponse = {
   totalPlayers?: number;
   totalWagered?: number;
   sourceWindow?: SourceWindow;
-  prizePool?: number;
+  prizePool?: number | null;
+  prizePoolLabel?: string;
   prizes?: number[];
   error?: string;
   completedPeriods?: LeaderboardPeriod[];

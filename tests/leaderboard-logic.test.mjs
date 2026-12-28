@@ -1,10 +1,62 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { leaderboardPeriods, monthlyLeaderboardPeriods, periodDate } from "../lib/leaderboard-periods.ts";
-import { LUXDROP, REELS, activePlatform, isPlatformActive, prizePoolFor } from "../lib/platforms.ts";
+import { leaderboardPeriods } from "../lib/leaderboard-periods.ts";
+import { LUXDROP, GEMBLR, activePlatform, isPlatformActive, prizePoolFor } from "../lib/platforms.ts";
 import { fetchLeaderboard, leaderboardRefreshMs } from "../app/leaderboard-request.ts";
+import { getGemblrLeaderboard } from "../lib/gemblr.ts";
 
 const at = (date) => Date.parse(`${date}T00:00:00Z`);
+
+test("GEMBLR accepts its documented response shapes and never invents missing race data", async (t) => {
+  process.env.GEMBLR_API_KEY = "gemblr-test-only-key";
+  t.after(() => { delete process.env.GEMBLR_API_KEY; delete process.env.GEMBLR_CAMPAIGN_CODE; });
+  let payload = { name: "DirtyGamblers $1,500 Monthly Race", endsAt: null, standings: [] };
+  let upstreamStatus = 200;
+  let lastUrl;
+  t.mock.method(globalThis, "fetch", async (input, options) => {
+    const request = new Request(input, options);
+    lastUrl = new URL(request.url);
+    assert.equal(request.method, "GET");
+    assert.equal(request.body, null);
+    assert.equal(request.headers.get("authorization"), "Bearer gemblr-test-only-key");
+    assert.equal(options.redirect, "error");
+    return Response.json(payload, { status: upstreamStatus });
+  });
+  let result = await getGemblrLeaderboard(GEMBLR);
+  assert.equal(result.status, 200);
+  assert.equal(result.payload.prizePool, 1500);
+  assert.equal(result.payload.sourceWindow.from, undefined);
+  assert.equal(result.payload.sourceWindow.to, undefined);
+  payload = [{ name: "Race without advertised pool", endsAt: null, standings: [
+    { position: 1, username: "player", wageredUsd: 12.34, prizeUsd: null },
+  ] }];
+  result = await getGemblrLeaderboard(GEMBLR);
+  assert.equal(result.status, 200);
+  assert.equal(result.payload.prizePool, null);
+  assert.equal(result.payload.players[0].winnings, "—");
+  const validBoard = payload[0];
+  payload = [validBoard, validBoard];
+  assert.equal((await getGemblrLeaderboard(GEMBLR)).status, 409);
+  process.env.GEMBLR_CAMPAIGN_CODE = "DIRTYGAMBLERS";
+  payload = validBoard;
+  assert.equal((await getGemblrLeaderboard(GEMBLR)).status, 200);
+  assert.equal(lastUrl.searchParams.get("code"), "DIRTYGAMBLERS");
+  for (const invalid of [
+    { ...validBoard, endsAt: "invalid" },
+    { ...validBoard, standings: [{ position: 1, username: "bad", wageredUsd: -1, prizeUsd: 10 }] },
+    { ...validBoard, standings: [validBoard.standings[0], validBoard.standings[0]] },
+  ]) {
+    payload = invalid;
+    assert.equal((await getGemblrLeaderboard(GEMBLR)).status, 502);
+  }
+  payload = [];
+  assert.equal((await getGemblrLeaderboard(GEMBLR)).status, 404);
+  upstreamStatus = 429;
+  payload = { error: "gemblr-test-only-key: private provider details" };
+  result = await getGemblrLeaderboard(GEMBLR);
+  assert.equal(result.status, 503);
+  assert.equal(JSON.stringify(result).includes("gemblr-test-only-key"), false);
+});
 
 test("the first 15-day phase stays live through its final day with no invented history", () => {
   for (const day of ["2026-12-01", "2026-12-02", "2026-12-15"]) {
@@ -74,26 +126,6 @@ test("the LUXDROP platform pays the top seven and displays 11 players", () => {
   assert.deepEqual(LUXDROP.defaultPrizes, [575, 275, 150, 100, 50, 50, 50]);
 });
 
-test("Reels calendar months use London boundaries through rollover, daylight saving, and leap years", () => {
-  const december = monthlyLeaderboardPeriods("2026-12-01", at("2026-12-31"));
-  assert.deepEqual(december.current, { id: "2026-12-01", from: at("2026-12-01"), to: at("2027-01-01") });
-  assert.deepEqual(december.completed, []);
-  const january = monthlyLeaderboardPeriods("2026-12-01", at("2027-01-01"));
-  assert.equal(january.current.id, "2027-01-01");
-  assert.deepEqual(january.completed, [december.current]);
-  const march = monthlyLeaderboardPeriods("2026-12-01", at("2027-03-15")).current;
-  assert.equal(new Date(march.to).toISOString(), "2027-03-31T23:00:00.000Z");
-  assert.equal(periodDate(march.to - 1, "Europe/London"), "2027-03-31");
-  const october = monthlyLeaderboardPeriods("2026-12-01", at("2027-10-15")).current;
-  assert.equal(new Date(october.from).toISOString(), "2027-09-30T23:00:00.000Z");
-  assert.equal(new Date(october.to).toISOString(), "2027-11-01T00:00:00.000Z");
-  const february = monthlyLeaderboardPeriods("2026-12-01", at("2028-02-15")).current;
-  assert.equal((february.to - february.from) / 86400000, 29);
-  assert.equal(monthlyLeaderboardPeriods("bad", at("2026-12-27")).current.id, "2026-12-01");
-  assert.equal(prizePoolFor(REELS), 1000);
-  assert.deepEqual(REELS.defaultPrizes, [500, 250, 150, 50, 50]);
-});
-
 test("a platform disappears as soon as its configured retirement time passes", () => {
   assert.equal(activePlatform(Date.parse("2026-12-01T00:00:00Z"))?.id, "luxdrop");
   const retired = { ...LUXDROP, retiresAt: "2026-12-01T00:00:00Z" };
@@ -119,19 +151,19 @@ test("fetchLeaderboard scopes urls by period and keeps the default route stable"
   ]);
 });
 
-test("LuxDrop and Reels never share cached data for the same period id", async (t) => {
+test("LuxDrop and GEMBLR keep their current request caches separate", async (t) => {
   t.mock.method(Date, "now", () => at("2028-01-01"));
   const urls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     urls.push(url);
     assert.equal(options.method, "GET");
-    return Response.json({ platform: String(url).includes("platform=reels") ? "reels" : "luxdrop", players: [] });
+    return Response.json({ platform: String(url).includes("platform=gemblr") ? "gemblr" : "luxdrop", players: [] });
   });
-  const [luxdrop, reels] = await Promise.all([
-    fetchLeaderboard("2026-12-01"), fetchLeaderboard("2026-12-01", "reels"),
+  const [luxdrop, gemblr] = await Promise.all([
+    fetchLeaderboard(), fetchLeaderboard(undefined, "gemblr"),
   ]);
   assert.equal(luxdrop.platform, "luxdrop");
-  assert.equal(reels.platform, "reels");
-  assert.equal((await fetchLeaderboard("2026-12-01", "reels")).platform, "reels");
-  assert.deepEqual(urls, ["/api/leaderboard?period=2026-12-01", "/api/leaderboard?period=2026-12-01&platform=reels"]);
+  assert.equal(gemblr.platform, "gemblr");
+  assert.equal((await fetchLeaderboard(undefined, "gemblr")).platform, "gemblr");
+  assert.deepEqual(urls, ["/api/leaderboard", "/api/leaderboard?platform=gemblr"]);
 });

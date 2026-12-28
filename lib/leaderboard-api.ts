@@ -1,6 +1,6 @@
 import { activePlatform, isPlatformActive, PLATFORM_BY_ID, resolvePlatformId, type LeaderboardPlatform } from "./platforms";
-import { leaderboardPeriods, monthlyLeaderboardPeriods, type LeaderboardPeriod } from "./leaderboard-periods";
-import { getReelsLeaderboard } from "./reels";
+import { leaderboardPeriods, type LeaderboardPeriod } from "./leaderboard-periods";
+import { getGemblrLeaderboard } from "./gemblr";
 
 export type LeaderboardPlayer = {
   rank: number;
@@ -139,8 +139,8 @@ export function readApiKey(platform: LeaderboardPlatform): string | undefined {
   return process.env[platform.apiKeyEnv]?.trim() || undefined;
 }
 
-function readPeriodStart(platform: LeaderboardPlatform): string {
-  return process.env[platform.periodStartEnv]?.trim() || platform.defaultPeriodStart;
+function readPeriodStart(platform: LeaderboardPlatform): string | undefined {
+  return (platform.periodStartEnv ? process.env[platform.periodStartEnv]?.trim() : undefined) || platform.defaultPeriodStart;
 }
 
 function readPrizeList(platform: LeaderboardPlatform): number[] {
@@ -392,9 +392,12 @@ export async function getLeaderboard(options: {
     };
   }
 
-  const periods = platform.periodKind === "monthly"
-    ? monthlyLeaderboardPeriods(readPeriodStart(platform), Date.now(), platform.timeZone)
-    : leaderboardPeriods(readPeriodStart(platform));
+  if (platform.id === "gemblr") {
+    if (options.periodId !== null) return { status: 404, payload: { players: [], error: "Previous GEMBLR races are not available." } };
+    return cachedLeaderboard("gemblr:current", () => getGemblrLeaderboard(platform), true);
+  }
+
+  const periods = leaderboardPeriods(readPeriodStart(platform));
   const isHistorical = options.periodId !== null;
   const period = isHistorical
     ? periods.completed.find((entry) => entry.id === options.periodId)
@@ -407,7 +410,10 @@ export async function getLeaderboard(options: {
     };
   }
 
-  const cacheKey = `${platform.id}:${period.id}`;
+  return cachedLeaderboard(`${platform.id}:${period.id}`, () => fetchUpstreamLeaderboard(platform, period, periods.completed, isHistorical));
+}
+
+async function cachedLeaderboard(cacheKey: string, load: () => Promise<LeaderboardApiResult>, backOffErrors = false): Promise<LeaderboardApiResult> {
   const cached = serverCache.get(cacheKey);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.result;
@@ -418,9 +424,7 @@ export async function getLeaderboard(options: {
     return inFlight;
   }
 
-  const request = (platform.id === "reels"
-    ? getReelsLeaderboard(platform, period, periods.completed)
-    : fetchUpstreamLeaderboard(platform, period, periods.completed, isHistorical))
+  const request = load()
     .then((result) => {
       if (result.status === 200) {
         serverCache.set(cacheKey, { expiresAt: Date.now() + SERVER_CACHE_MS, result });
@@ -429,8 +433,14 @@ export async function getLeaderboard(options: {
 
       // Keep showing the last good snapshot if the upstream rate-limits us.
       if (cached) {
-        return { status: 200, payload: { ...cached.result.payload, stale: true } };
+        const fallback = cached.result.status === 200 ? { status: 200, payload: { ...cached.result.payload, stale: true } } : cached.result;
+        if (backOffErrors) serverCache.set(cacheKey, { result: fallback, expiresAt: Date.now() + SERVER_CACHE_MS });
+        return fallback;
       }
+
+      // GEMBLR blocks the key for five minutes after rate limiting. Cache failed
+      // reads too, so page reloads cannot create an immediate retry loop.
+      if (backOffErrors) serverCache.set(cacheKey, { expiresAt: Date.now() + SERVER_CACHE_MS, result });
 
       return result;
     })

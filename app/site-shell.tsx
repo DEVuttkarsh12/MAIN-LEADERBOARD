@@ -4,7 +4,7 @@ import { GAMBA_LEADERBOARD_URL } from "../lib/gamba";
 import { activePlatform, activePlatforms, type LeaderboardPlatform } from "../lib/platforms";
 
 type HeaderProps = {
-  active: "home" | "leaderboard" | "reels" | "gamba";
+  active: "home" | "leaderboard" | "gemblr" | "gamba";
 };
 
 type PlatformLogoProps = {
@@ -63,7 +63,7 @@ export function SiteHeader({ active }: HeaderProps) {
       <nav className="mobile-nav" aria-label="Mobile navigation">
         <Link className={active === "home" ? "mobile-nav-item active" : "mobile-nav-item"} href="/" aria-current={active === "home" ? "page" : undefined}><b aria-hidden="true">H</b><span>Home</span></Link>
         {platforms.map((platform) => (
-          <Link key={platform.id} className={selectedId === platform.id ? "mobile-nav-item active" : "mobile-nav-item"} href={platform.leaderboardPath} aria-current={selectedId === platform.id ? "page" : undefined}><b className="mobile-platform-icon" aria-hidden="true">{platform.id === "reels" ? "R" : "L"}</b><span>{platform.shortLabel}</span></Link>
+          <Link key={platform.id} className={selectedId === platform.id ? "mobile-nav-item active" : "mobile-nav-item"} href={platform.leaderboardPath} aria-current={selectedId === platform.id ? "page" : undefined}><b className="mobile-platform-icon" aria-hidden="true">{platform.id === "gemblr" ? "G" : "L"}</b><span>{platform.shortLabel}</span></Link>
         ))}
         <Link className={active === "gamba" ? "mobile-nav-item active" : "mobile-nav-item"} href="/gamba" aria-current={active === "gamba" ? "page" : undefined}><b aria-hidden="true">G</b><span>Gamba</span></Link>
       </nav>
