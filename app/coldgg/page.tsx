@@ -4,7 +4,7 @@ import { SiteFooter, SiteHeader } from "../site-shell";
 
 export const metadata: Metadata = {
   title: "COLDGG | DirtyGamblers",
-  description: "COLDGG live race rankings, points, Coin wagers, and prizes from DirtyGamblers.",
+  description: "COLDGG live race rankings, points, wagers, and prizes from DirtyGamblers.",
 };
 
 export default function ColdggPage() {

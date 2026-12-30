@@ -16,8 +16,8 @@
 - Read `GET https://cold.gg/api/public/v1/affiliate/races?participantCount=11&page=1&pageSize=100` using Bearer authentication. No write endpoints are used.
 - The current race is chosen by provider status: active, settling, upcoming, then the latest finished race. Cancelled races are excluded. Dates and final history come from the provider, not an assumed monthly schedule.
 - The latest 100 races supply the completed-race picker and each race's top 11 participants. The page labels the wager sum as **shown players wagered**, not a total across undisplayed players. History indicates when older races are outside this window.
-- `prizePool`, `wagered`, and `reward` are hundredths of a Coin and are divided by 100. Points remain whole points; ranks are preserved because Cold ranks by points rather than wagers. Null wagers display as unavailable.
-- The verified initial pool is 1,250 Coins with payouts of 600, 300, 175, 75, 50, and 50 Coins. Live races and final results use their actual provider payouts.
+- `prizePool`, `wagered`, and `reward` use the provider's hundredth-unit format and are divided by 100. The site's requested display unit is **Points**. Race-score points remain whole points; ranks are preserved because Cold ranks by points rather than wagers. Null wagers display as unavailable.
+- The verified initial pool displays as 1,250 Points with payouts of 600, 300, 175, 75, 50, and 50 Points. Live races and final results use their actual provider payouts.
 - Current and historical reads share the same server snapshot. A 429 response honors `Retry-After`, including windows longer than the regular five-minute cache. Failed refreshes retain the previous snapshot and the UI labels it cached.
 
 ## Hosting region

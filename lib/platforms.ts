@@ -18,7 +18,7 @@ export type LeaderboardPlatform = {
   periodKind: "15-day" | "upstream";
   timeZone: string;
   prizePoolLabel: string;
-  unit?: "coins";
+  unit?: "points";
   apiKeyEnv: string;
   urlEnv: string;
   codesEnv?: string;
@@ -89,7 +89,7 @@ export const COLDGG: LeaderboardPlatform = {
   periodKind: "upstream",
   timeZone: "UTC",
   prizePoolLabel: "RACE PRIZE POOL",
-  unit: "coins",
+  unit: "points",
   apiKeyEnv: "COLD_API_KEY",
   urlEnv: "COLD_LEADERBOARD_URL",
   defaultUrl: "https://cold.gg/api/public/v1/affiliate/races",

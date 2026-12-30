@@ -281,7 +281,7 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
       </div>
 
       {platform.id === "coldgg" && <section className="race-prizes" aria-label="COLDGG prize distribution">
-        {prizes.map((prize, index) => <div key={index}><span>#{index + 1}</span><strong>{formatLeaderboardAmount(prize, "coins")}</strong></div>)}
+        {prizes.map((prize, index) => <div key={index}><span>#{index + 1}</span><strong>{formatLeaderboardAmount(prize, "points")}</strong></div>)}
       </section>}
 
       {podiumOrder.length > 0 && <section className="podium-section" aria-labelledby={sectionId(platform, "podium-title")}>
@@ -322,7 +322,7 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
   );
 }
 
-function PlayerRows({ players, label, emptyMessage, unit }: { players: Player[]; label: string; emptyMessage: string; unit?: "coins" }) {
+function PlayerRows({ players, label, emptyMessage, unit }: { players: Player[]; label: string; emptyMessage: string; unit?: "points" }) {
   return (
     <>
         <div className="rank-list-header" aria-hidden="true">

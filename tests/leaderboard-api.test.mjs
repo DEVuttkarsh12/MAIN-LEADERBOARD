@@ -163,7 +163,7 @@ function coldBody(items) {
   return { success: true, data: { items, pagination: { page: 1, pageSize: 100, total: items.length, totalPages: items.length ? 1 : 0 } } };
 }
 
-test("COLDGG preserves ranks by points, converts Coins, shares history reads and respects Retry-After", async (t) => {
+test("COLDGG preserves ranks, displays Points, shares history reads and respects Retry-After", async (t) => {
   process.env.COLD_API_KEY = "cold-test-only-key";
   t.after(() => { delete process.env.COLD_API_KEY; });
   let now = Date.parse("2026-12-29T12:00:00Z");
@@ -192,14 +192,14 @@ test("COLDGG preserves ranks by points, converts Coins, shares history reads and
   assert.equal(calls, 1);
   for (const response of responses) assert.equal(response.status, 200, await response.clone().text());
   const data = await responses[0].json();
-  assert.equal(data.currency, "COINS");
+  assert.equal(data.currency, "POINTS");
   assert.equal(data.prizePool, 1250);
   assert.deepEqual(data.prizes, [600, 300, 175, 75, 50, 50]);
   assert.deepEqual(data.players.map(({ name }) => name), ["First", "Second"]);
   assert.equal(data.players[0].racePoints, 250000);
   assert.equal(data.players[0].points, 1000.01);
-  assert.equal(data.players[0].winnings, "600 Coins");
-  assert.equal(data.players[1].winnings, "300 Coins");
+  assert.equal(data.players[0].winnings, "600 Points");
+  assert.equal(data.players[1].winnings, "300 Points");
   assert.equal(data.totalWagered, 10000.01);
   assert.equal(data.totalWageredLabel, "SHOWN PLAYERS WAGERED");
   assert.equal(data.raceStatus, "active");

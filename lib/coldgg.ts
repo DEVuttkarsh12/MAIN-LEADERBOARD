@@ -61,7 +61,7 @@ function normalizeRace(value: unknown): ColdRace {
       rank, name, handle: `coldgg-position-${rank}`, initials: name.slice(0, 2).toUpperCase(),
       // Cold's points are a score, not a currency amount. Preserve its rank and score.
       points: wager ?? 0, racePoints: whole(participant.points), wagerUnavailable: wager === null,
-      winnings: formatLeaderboardAmount(whole(participant.reward) / 100, "coins"), movement: "same",
+      winnings: formatLeaderboardAmount(whole(participant.reward) / 100, "points"), movement: "same",
     };
   }).sort((left, right) => left.rank - right.rank);
   return { id, name: text(value.name), status: status as ColdRace["status"], from, to, prizePool,
@@ -117,7 +117,7 @@ export function buildColdggLeaderboard(platform: LeaderboardPlatform, index: Rec
   return {
     status: 200,
     payload: {
-      platform: platform.id, name: platform.label, currency: "COINS", raceName: race?.name,
+      platform: platform.id, name: platform.label, currency: "POINTS", raceName: race?.name,
       raceStatus: race?.status ?? "none", players,
       // The list endpoint returns the top players, not an aggregate for the entire race.
       totalWagered: players.some((player) => player.wagerUnavailable) ? null : players.reduce((sum, player) => sum + player.points, 0),

@@ -70,9 +70,10 @@ test("only LuxDrop, GEMBLR, and COLDGG remain across pages and navigation", asyn
   assert.doesNotMatch(gemblrHtml, /pk_[A-Za-z0-9]{32}/);
   assert.match(luxdropHtml, /\$1,250/);
   assert.match(coldggHtml, /COLDGG/);
-  assert.match(coldggHtml, /1,250 Coins/);
-  assert.match(coldggHtml, /600 Coins/);
-  assert.match(coldggHtml, /175 Coins/);
+  assert.match(coldggHtml, /1,250 Points/);
+  assert.match(coldggHtml, /600 Points/);
+  assert.match(coldggHtml, /175 Points/);
+  assert.doesNotMatch(coldggHtml, /\bcoins?\b/i);
   assert.doesNotMatch(coldggHtml, /\$1,250/);
   assert.doesNotMatch(coldggHtml, /GEMBLR provides the current race only/);
 });

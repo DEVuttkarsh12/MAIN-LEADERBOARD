@@ -172,11 +172,11 @@ test("LuxDrop, GEMBLR, and COLDGG keep their current request caches separate", a
   assert.deepEqual(urls, ["/api/leaderboard", "/api/leaderboard?platform=gemblr", "/api/leaderboard?platform=coldgg"]);
 });
 
-test("COLDGG pays 1,250 Coins to six places and stays separate from USD boards", () => {
+test("COLDGG pays 1,250 Points to six places and stays separate from USD boards", () => {
   assert.deepEqual(activePlatforms().map(({ id }) => id), ["luxdrop", "gemblr", "coldgg"]);
   assert.equal(prizePoolFor(COLDGG), 1250);
   assert.deepEqual(COLDGG.defaultPrizes, [600, 300, 175, 75, 50, 50]);
-  assert.equal(formatLeaderboardAmount(1250, "coins"), "1,250 Coins");
-  assert.equal(formatLeaderboardAmount(0.01, "coins"), "0.01 Coins");
+  assert.equal(formatLeaderboardAmount(1250, "points"), "1,250 Points");
+  assert.equal(formatLeaderboardAmount(0.01, "points"), "0.01 Points");
   assert.equal(formatLeaderboardAmount(1250), "$1,250");
 });
