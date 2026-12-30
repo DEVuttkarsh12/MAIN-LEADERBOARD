@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { leaderboardPeriods } from "../lib/leaderboard-periods.ts";
-import { LUXDROP, GEMBLR, activePlatform, isPlatformActive, prizePoolFor } from "../lib/platforms.ts";
+import { LUXDROP, GEMBLR, COLDGG, activePlatform, activePlatforms, isPlatformActive, prizePoolFor } from "../lib/platforms.ts";
+import { formatLeaderboardAmount } from "../lib/leaderboard-format.ts";
 import { fetchLeaderboard, leaderboardRefreshMs } from "../app/leaderboard-request.ts";
 import { getGemblrLeaderboard } from "../lib/gemblr.ts";
 
@@ -152,19 +153,30 @@ test("fetchLeaderboard scopes urls by period and keeps the default route stable"
   ]);
 });
 
-test("LuxDrop and GEMBLR keep their current request caches separate", async (t) => {
+test("LuxDrop, GEMBLR, and COLDGG keep their current request caches separate", async (t) => {
   t.mock.method(Date, "now", () => at("2028-01-01"));
   const urls = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
     urls.push(url);
     assert.equal(options.method, "GET");
-    return Response.json({ platform: String(url).includes("platform=gemblr") ? "gemblr" : "luxdrop", players: [] });
+    return Response.json({ platform: new URL(String(url), "http://localhost").searchParams.get("platform") ?? "luxdrop", players: [] });
   });
-  const [luxdrop, gemblr] = await Promise.all([
-    fetchLeaderboard(), fetchLeaderboard(undefined, "gemblr"),
+  const [luxdrop, gemblr, coldgg] = await Promise.all([
+    fetchLeaderboard(), fetchLeaderboard(undefined, "gemblr"), fetchLeaderboard(undefined, "coldgg"),
   ]);
   assert.equal(luxdrop.platform, "luxdrop");
   assert.equal(gemblr.platform, "gemblr");
+  assert.equal(coldgg.platform, "coldgg");
   assert.equal((await fetchLeaderboard(undefined, "gemblr")).platform, "gemblr");
-  assert.deepEqual(urls, ["/api/leaderboard", "/api/leaderboard?platform=gemblr"]);
+  assert.equal((await fetchLeaderboard(undefined, "coldgg")).platform, "coldgg");
+  assert.deepEqual(urls, ["/api/leaderboard", "/api/leaderboard?platform=gemblr", "/api/leaderboard?platform=coldgg"]);
+});
+
+test("COLDGG pays 1,250 Coins to six places and stays separate from USD boards", () => {
+  assert.deepEqual(activePlatforms().map(({ id }) => id), ["luxdrop", "gemblr", "coldgg"]);
+  assert.equal(prizePoolFor(COLDGG), 1250);
+  assert.deepEqual(COLDGG.defaultPrizes, [600, 300, 175, 75, 50, 50]);
+  assert.equal(formatLeaderboardAmount(1250, "coins"), "1,250 Coins");
+  assert.equal(formatLeaderboardAmount(0.01, "coins"), "0.01 Coins");
+  assert.equal(formatLeaderboardAmount(1250), "$1,250");
 });

@@ -7,6 +7,7 @@ import { isPlatformActive, PLATFORM_BY_ID, prizePoolFor, type LeaderboardPlatfor
 import { fetchLeaderboard, leaderboardRefreshMs, type Player, type SourceWindow, type LeaderboardResponse } from "./leaderboard-request";
 import { useEffect, useMemo, useState } from "react";
 import { PlatformLogo } from "./site-shell";
+import { formatLeaderboardAmount } from "../lib/leaderboard-format";
 
 function configuredSourceWindow(platform: LeaderboardPlatform): SourceWindow {
   if (platform.periodKind === "upstream") return {};
@@ -16,23 +17,6 @@ function configuredSourceWindow(platform: LeaderboardPlatform): SourceWindow {
 
 function movementSymbol(value: Player["movement"]) {
   return value === "up" ? "^" : value === "down" ? "v" : "-";
-}
-
-function formatCurrency(value: number) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    maximumFractionDigits: value % 1 === 0 ? 0 : 2,
-  }).format(value);
-}
-
-function formatCompactCurrency(value: number) {
-  return new Intl.NumberFormat("en-US", {
-    style: "currency",
-    currency: "USD",
-    notation: value >= 10000 ? "compact" : "standard",
-    maximumFractionDigits: value % 1 === 0 ? 0 : 2,
-  }).format(value);
 }
 
 function formatDate(value?: number, timeZone = "UTC") {
@@ -69,6 +53,12 @@ function formatDateRange(sourceWindow: SourceWindow, platform: LeaderboardPlatfo
     const end = new Intl.DateTimeFormat("en-US", {
       month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC",
     }).format(new Date(Number(validWindow.to)));
+    if (platform.id === "coldgg" && Number.isFinite(validWindow.from)) {
+      const start = new Intl.DateTimeFormat("en-US", {
+        month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", timeZone: "UTC",
+      }).format(new Date(Number(validWindow.from)));
+      return `${start} - ${end} UTC`;
+    }
     return `Ends ${end} UTC`;
   }
   return `${formatDate(validWindow.from, platform.timeZone)} - ${formatDate(Number(validWindow.to) - 1, platform.timeZone)}`;
@@ -89,7 +79,8 @@ function formatUpdatedAt(value?: number) {
 function periodCountdown(now: Date, sourceWindow: SourceWindow, platform: LeaderboardPlatform) {
   const validWindow = validSourceWindow(sourceWindow, platform);
   if (!Number.isFinite(validWindow.to)) return "--D : --H";
-  const remainingMs = Math.max(0, Number(validWindow.to) - now.getTime());
+  const target = platform.id === "coldgg" && Number(validWindow.from) > now.getTime() ? validWindow.from : validWindow.to;
+  const remainingMs = Math.max(0, Number(target) - now.getTime());
   const days = Math.floor(remainingMs / (24 * 60 * 60 * 1000));
   const hours = Math.floor((remainingMs % (24 * 60 * 60 * 1000)) / (60 * 60 * 1000));
 
@@ -152,9 +143,14 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
   const [error, setError] = useState<string | null>(null);
   const [sourceWindow, setSourceWindow] = useState<SourceWindow>(() => configuredSourceWindow(platform));
   const [updatedAt, setUpdatedAt] = useState<number | undefined>(undefined);
-  const [prizePool, setPrizePool] = useState<number | null>(() => platform.periodKind === "upstream" ? null : prizePoolFor(platform));
+  const [prizePool, setPrizePool] = useState<number | null>(() => platform.defaultPrizes.length ? prizePoolFor(platform) : null);
+  const [prizes, setPrizes] = useState<number[]>(platform.defaultPrizes);
   const [prizePoolLabel, setPrizePoolLabel] = useState(platform.prizePoolLabel);
-  const [totalWagered, setTotalWagered] = useState(0);
+  const [totalWagered, setTotalWagered] = useState<number | null>(0);
+  const [totalWageredLabel, setTotalWageredLabel] = useState(platform.id === "coldgg" ? "SHOWN PLAYERS WAGERED" : "TOTAL WAGERED");
+  const [raceStatus, setRaceStatus] = useState<LeaderboardResponse["raceStatus"]>();
+  const [isStale, setIsStale] = useState(false);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
   const [countdown, setCountdown] = useState("--D : --H");
   const [hasEnded, setHasEnded] = useState(false);
 
@@ -173,7 +169,7 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
         if (isActive) {
           const loadedPlayers = Array.isArray(data.players) ? data.players : [];
           setPlayers(loadedPlayers);
-          setTotalWagered(typeof data.totalWagered === "number"
+          setTotalWagered(data.totalWagered === null ? null : typeof data.totalWagered === "number"
             ? data.totalWagered
             : loadedPlayers.reduce((total, player) => total + player.points, 0));
           setSourceWindow(validSourceWindow(data.sourceWindow, platform));
@@ -181,6 +177,11 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
           setCompletedPeriods(data.completedPeriods ?? []);
           setPrizePool(typeof data.prizePool === "number" ? data.prizePool : platform.periodKind === "upstream" ? null : prizePoolFor(platform));
           setPrizePoolLabel(data.prizePoolLabel ?? platform.prizePoolLabel);
+          setPrizes(data.prizes ?? platform.defaultPrizes);
+          setTotalWageredLabel(data.totalWageredLabel ?? "TOTAL WAGERED");
+          setRaceStatus(data.raceStatus);
+          setIsStale(data.stale === true);
+          setHistoryHasMore(data.historyHasMore === true);
         }
       } catch (loadError) {
         if (isActive) {
@@ -244,8 +245,9 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
     });
   }, [players, query, view]);
 
-  const displayedPool = prizePool === null ? (isLoading ? "Checking..." : "—") : formatCurrency(prizePool);
+  const displayedPool = prizePool === null ? (isLoading ? "Checking..." : "—") : formatLeaderboardAmount(prizePool, platform.unit);
   const hasEnd = Number.isFinite(sourceWindow.to);
+  const liveLabel = isLoading ? "UPDATING" : error ? "OFFLINE" : isStale ? "CACHED" : raceStatus === "none" ? "NO RACE" : raceStatus === "upcoming" ? "UPCOMING" : raceStatus === "settling" ? "SETTLING" : hasEnded || raceStatus === "finished" ? "ENDED" : "LIVE";
 
   return (
     <div id={sectionId(platform, "live-leaderboard")} className={embedded ? "leaderboard-content leaderboard-embedded" : "leaderboard-content"}>
@@ -264,19 +266,23 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
           <p className="leaderboard-period">{formatDateRange(sourceWindow, platform)}</p>
           <div className="leaderboard-summary">
             <div className="leaderboard-prize"><span>{prizePoolLabel}</span><strong>{displayedPool}</strong></div>
-            <div className="leaderboard-countdown"><span>{!isLoading && !hasEnd ? "NO SCHEDULED END" : hasEnded ? "ENDED" : "TIME REMAINING"}</span><strong>{countdown}</strong></div>
+            <div className="leaderboard-countdown"><span>{raceStatus === "upcoming" ? "STARTS IN" : !isLoading && !hasEnd ? "NO SCHEDULED END" : hasEnded ? "ENDED" : "TIME REMAINING"}</span><strong>{countdown}</strong></div>
           </div>
-          <p className="leaderboard-updated">{isLoading ? "Updating rankings..." : error ? "Rankings unavailable" : `Updated ${formatUpdatedAt(updatedAt)} UTC`}</p>
+          <p className="leaderboard-updated">{isLoading ? "Updating rankings..." : error ? "Rankings unavailable" : `${isStale ? "Cached" : "Updated"} ${formatUpdatedAt(updatedAt)} UTC`}</p>
           {embedded && <Link className="leaderboard-full-link" href={platform.leaderboardPath}>Full leaderboard <b aria-hidden="true">-&gt;</b></Link>}
         </div>
       </section>
 
       <div className="leaderboard-stats" aria-label="Leaderboard statistics">
         <div><span>TOP</span><strong>{platform.maxPlayers}</strong></div>
-        <div><span>TOTAL WAGERED</span><strong>{formatCompactCurrency(totalWagered)}</strong></div>
+        <div><span>{totalWageredLabel}</span><strong>{totalWagered === null ? "—" : formatLeaderboardAmount(totalWagered, platform.unit, true)}</strong></div>
         <div><span>PRIZE POOL</span><strong>{displayedPool}</strong></div>
-        <div className="stats-live"><i /> <span>{isLoading ? "UPDATING" : error ? "OFFLINE" : hasEnded ? "ENDED" : "LIVE"}</span></div>
+        <div className="stats-live"><i /> <span>{liveLabel}</span></div>
       </div>
+
+      {platform.id === "coldgg" && <section className="race-prizes" aria-label="COLDGG prize distribution">
+        {prizes.map((prize, index) => <div key={index}><span>#{index + 1}</span><strong>{formatLeaderboardAmount(prize, "coins")}</strong></div>)}
+      </section>}
 
       {podiumOrder.length > 0 && <section className="podium-section" aria-labelledby={sectionId(platform, "podium-title")}>
         <div className="podium-heading">
@@ -288,7 +294,7 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
               <span className="podium-number">#{player.rank}</span>
               <span className="podium-avatar">{player.initials}</span>
               <div className="podium-player"><strong>{maskedPlayerName(player.name)}</strong></div>
-              <div className="podium-score"><span>WAGERED</span><strong>{formatCurrency(player.points)}</strong></div>
+              <div className="podium-score"><span>{player.racePoints === undefined ? "WAGERED" : "POINTS"}</span><strong>{player.racePoints === undefined ? formatLeaderboardAmount(player.points, platform.unit) : new Intl.NumberFormat("en-US").format(player.racePoints)}</strong></div>
             </article>
           )) : <div className="no-results">{isLoading ? "LOADING LIVE DATA..." : error ? error.toUpperCase() : "NO LIVE PLAYERS YET."}</div>}
         </div>
@@ -308,15 +314,15 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
           <button type="button" className={view === "top6" ? "active" : ""} onClick={() => setView("top6")} aria-pressed={view === "top6"}>Top 6 <span>{Math.min(players.length, 6)}</span></button>
         </div>
 
-        <PlayerRows players={filteredPlayers} label={`${platform.label} player rankings`} emptyMessage={isLoading ? "LOADING LIVE DATA..." : error ? error : query ? "NO MATCHING PLAYERS." : "NO PLAYERS THIS PERIOD YET."} />
+        <PlayerRows players={filteredPlayers} unit={platform.unit} label={`${platform.label} player rankings`} emptyMessage={isLoading ? "LOADING LIVE DATA..." : error ? error : query ? "NO MATCHING PLAYERS." : raceStatus === "none" ? "NO COLDGG RACE AVAILABLE." : "NO PLAYERS THIS PERIOD YET."} />
       </section>
 
-      <PreviousLeaderboards periods={completedPeriods} loading={isLoading} error={error} platform={platform} />
+      <PreviousLeaderboards periods={completedPeriods} loading={isLoading} error={error} platform={platform} historyHasMore={historyHasMore} />
     </div>
   );
 }
 
-function PlayerRows({ players, label, emptyMessage }: { players: Player[]; label: string; emptyMessage: string }) {
+function PlayerRows({ players, label, emptyMessage, unit }: { players: Player[]; label: string; emptyMessage: string; unit?: "coins" }) {
   return (
     <>
         <div className="rank-list-header" aria-hidden="true">
@@ -329,9 +335,9 @@ function PlayerRows({ players, label, emptyMessage }: { players: Player[]; label
               <div className="rank-identity">
                 <span className={`rank-move move-${player.movement}`}>{movementSymbol(player.movement)}</span>
                 <span className="rank-avatar">{player.initials}</span>
-                <span className="rank-name"><strong>{maskedPlayerName(player.name)}</strong></span>
+                <span className="rank-name"><strong>{maskedPlayerName(player.name)}</strong>{player.racePoints !== undefined && <small className="rank-race-points">{new Intl.NumberFormat("en-US").format(player.racePoints)} points</small>}</span>
               </div>
-              <span className="rank-stat points-stat"><small>Wagered</small>{formatCurrency(player.points)}</span>
+              <span className="rank-stat points-stat"><small>Wagered</small>{player.wagerUnavailable ? "—" : formatLeaderboardAmount(player.points, unit)}</span>
               <span className="rank-stat winning-stat"><small>Prize</small>{player.winnings}</span>
             </li>
           ))}
@@ -341,7 +347,7 @@ function PlayerRows({ players, label, emptyMessage }: { players: Player[]; label
   );
 }
 
-function PreviousLeaderboards({ periods, loading, error, platform }: { periods: LeaderboardPeriod[]; loading: boolean; error: string | null; platform: LeaderboardPlatform }) {
+function PreviousLeaderboards({ periods, loading, error, platform, historyHasMore }: { periods: LeaderboardPeriod[]; loading: boolean; error: string | null; platform: LeaderboardPlatform; historyHasMore: boolean }) {
   const [selected, setSelected] = useState("");
   const period = periods.find((entry) => entry.id === selected) ?? periods[0];
 
@@ -360,11 +366,12 @@ function PreviousLeaderboards({ periods, loading, error, platform }: { periods: 
               </select>
             </label>
             <HistoricalResults key={period.id} period={period} label={platform.label} platform={platform} />
+            {historyHasMore && <p className="history-period">Showing completed races from the latest 100 races.</p>}
           </>
         ) : (
           <div className="history-empty" role="status">
             <strong>{loading ? "Checking previous leaderboards..." : error ? "Previous leaderboards are unavailable." : platform.periodKind === "upstream" ? "No previous leaderboards available." : "No completed leaderboards yet."}</strong>
-            {!loading && !error && <p>{platform.periodKind === "upstream" ? "GEMBLR provides the current race only." : "The first results will appear here when the current 15-day phase ends."}</p>}
+            {!loading && !error && <p>{platform.id === "coldgg" ? "Completed races appear here once Cold finishes awarding prizes." : platform.periodKind === "upstream" ? "GEMBLR provides the current race only." : "The first results will appear here when the current 15-day phase ends."}</p>}
           </div>
         )}
       </div>
@@ -389,7 +396,7 @@ function HistoricalResults({ period, label, platform }: { period: LeaderboardPer
   return (
     <div className="history-results" aria-busy={!data && !error}>
       <p className="history-period">{label} &middot; {formatDateRange(period, platform)} &middot; Completed</p>
-      <PlayerRows players={data?.players ?? []} label={`${platform.label} previous player rankings`} emptyMessage={error ?? (data ? "NO PLAYERS IN THIS PERIOD." : "LOADING PREVIOUS RESULTS...")} />
+      <PlayerRows players={data?.players ?? []} unit={platform.unit} label={`${platform.label} previous player rankings`} emptyMessage={error ?? (data ? "NO PLAYERS IN THIS PERIOD." : "LOADING PREVIOUS RESULTS...")} />
     </div>
   );
 }

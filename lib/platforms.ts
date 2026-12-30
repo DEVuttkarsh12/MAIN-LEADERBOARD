@@ -7,7 +7,7 @@
  * LEAVING_SOON flag renders a small badge while a board is still live.
  */
 
-export type PlatformId = "luxdrop" | "gemblr";
+export type PlatformId = "luxdrop" | "gemblr" | "coldgg";
 
 export type LeaderboardPlatform = {
   id: PlatformId;
@@ -18,6 +18,7 @@ export type LeaderboardPlatform = {
   periodKind: "15-day" | "upstream";
   timeZone: string;
   prizePoolLabel: string;
+  unit?: "coins";
   apiKeyEnv: string;
   urlEnv: string;
   codesEnv?: string;
@@ -79,9 +80,27 @@ export const GEMBLR: LeaderboardPlatform = {
   leavingSoon: process.env.NEXT_PUBLIC_GEMBLR_LEAVING_SOON === "true",
 };
 
+export const COLDGG: LeaderboardPlatform = {
+  id: "coldgg",
+  label: "COLDGG",
+  shortLabel: "COLDGG",
+  websiteUrl: "https://cold.gg/",
+  leaderboardPath: "/coldgg",
+  periodKind: "upstream",
+  timeZone: "UTC",
+  prizePoolLabel: "RACE PRIZE POOL",
+  unit: "coins",
+  apiKeyEnv: "COLD_API_KEY",
+  urlEnv: "COLD_LEADERBOARD_URL",
+  defaultUrl: "https://cold.gg/api/public/v1/affiliate/races",
+  defaultPrizes: [600, 300, 175, 75, 50, 50],
+  maxPlayers: 11,
+};
+
 export const PLATFORM_BY_ID: Record<PlatformId, LeaderboardPlatform> = {
   luxdrop: LUXDROP,
   gemblr: GEMBLR,
+  coldgg: COLDGG,
 };
 
 export function resolvePlatformId(value: string | null | undefined): PlatformId | undefined {

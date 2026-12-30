@@ -9,6 +9,8 @@ export type Player = {
   handle: string;
   initials: string;
   points: number;
+  racePoints?: number;
+  wagerUnavailable?: boolean;
   winnings: string;
   movement: "up" | "down" | "same";
 };
@@ -22,7 +24,11 @@ export type SourceWindow = {
 export type LeaderboardResponse = {
   players?: Player[];
   totalPlayers?: number;
-  totalWagered?: number;
+  totalWagered?: number | null;
+  totalWageredLabel?: string;
+  raceStatus?: "upcoming" | "active" | "settling" | "finished" | "none";
+  stale?: boolean;
+  historyHasMore?: boolean;
   sourceWindow?: SourceWindow;
   prizePool?: number | null;
   prizePoolLabel?: string;

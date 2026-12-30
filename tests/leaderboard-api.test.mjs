@@ -85,7 +85,7 @@ test("removed and unknown leaderboard selectors never contact an upstream API", 
     throw new Error("No upstream request is expected");
   });
   const { default: worker } = await import("../dist/server/index.js");
-  for (const platform of ["csbolt", "reels", "unknown"]) {
+  for (const platform of ["csbolt", "reels", "gamba", "unknown"]) {
     const response = await worker.fetch(new Request(`http://localhost/api/leaderboard?platform=${platform}`), {}, {
       waitUntil() {}, passThroughOnException() {},
     });
@@ -144,4 +144,124 @@ test("GEMBLR preserves USD payouts and provider dates, and coalesces and backs o
   assert.equal(calls, 2);
   assert.equal((await (await request("/api/leaderboard?platform=gemblr")).json()).stale, true);
   assert.equal(calls, 2);
+});
+
+const coldId = "019a5f3c-7e21-7c4a-9b1d-2f6e8a4c1d30";
+const pastColdId = "019a5f3c-7e21-7c4a-9b1d-2f6e8a4c1d31";
+function coldRace(overrides = {}) {
+  return {
+    id: coldId, name: "DGxCOLD 1", status: "active",
+    startDate: "2026-12-26T21:00:00Z", endDate: "2027-01-09T21:00:00Z", prizePool: 125000,
+    payoutDistribution: [60000, 30000, 17500, 7500, 5000, 5000].map((reward, index) => ({ rank: index + 1, reward })),
+    participants: [
+      { rank: 2, userDisplayName: "Second", points: 150000, wagered: 900000, reward: 30000 },
+      { rank: 1, userDisplayName: "First", points: 250000, wagered: 100001, reward: 60000 },
+    ], ...overrides,
+  };
+}
+function coldBody(items) {
+  return { success: true, data: { items, pagination: { page: 1, pageSize: 100, total: items.length, totalPages: items.length ? 1 : 0 } } };
+}
+
+test("COLDGG preserves ranks by points, converts Coins, shares history reads and respects Retry-After", async (t) => {
+  process.env.COLD_API_KEY = "cold-test-only-key";
+  t.after(() => { delete process.env.COLD_API_KEY; });
+  let now = Date.parse("2026-12-29T12:00:00Z");
+  t.mock.method(Date, "now", () => now);
+  let calls = 0;
+  let fail = false;
+  t.mock.method(globalThis, "fetch", async (input, options) => {
+    calls++;
+    const upstream = new Request(input, options);
+    const url = new URL(upstream.url);
+    assert.equal(url.origin, "https://cold.gg");
+    assert.equal(url.pathname, "/api/public/v1/affiliate/races");
+    assert.equal(url.searchParams.get("participantCount"), "11");
+    assert.equal(url.searchParams.get("pageSize"), "100");
+    assert.equal(url.searchParams.has("apiKey"), false);
+    assert.equal(upstream.method, "GET");
+    assert.equal(upstream.body, null);
+    assert.equal(upstream.headers.get("authorization"), "Bearer cold-test-only-key");
+    assert.equal(options.redirect, "error");
+    if (fail) return new Response("cold-test-only-key private failure", { status: 429, headers: { "retry-after": "1200" } });
+    return Response.json(coldBody([coldRace({ id: pastColdId, status: "finished", startDate: "2026-12-01T21:00:00Z", endDate: "2026-12-15T21:00:00Z" }), coldRace()]));
+  });
+  const { default: worker } = await import("../dist/server/index.js");
+  const request = (query = "") => worker.fetch(new Request(`http://localhost/api/leaderboard?platform=coldgg${query}`), {}, { waitUntil() {}, passThroughOnException() {} });
+  const responses = await Promise.all([request(), request(), request(`&period=${pastColdId}`)]);
+  assert.equal(calls, 1);
+  for (const response of responses) assert.equal(response.status, 200, await response.clone().text());
+  const data = await responses[0].json();
+  assert.equal(data.currency, "COINS");
+  assert.equal(data.prizePool, 1250);
+  assert.deepEqual(data.prizes, [600, 300, 175, 75, 50, 50]);
+  assert.deepEqual(data.players.map(({ name }) => name), ["First", "Second"]);
+  assert.equal(data.players[0].racePoints, 250000);
+  assert.equal(data.players[0].points, 1000.01);
+  assert.equal(data.players[0].winnings, "600 Coins");
+  assert.equal(data.players[1].winnings, "300 Coins");
+  assert.equal(data.totalWagered, 10000.01);
+  assert.equal(data.totalWageredLabel, "SHOWN PLAYERS WAGERED");
+  assert.equal(data.raceStatus, "active");
+  assert.equal(data.sourceWindow.to, Date.parse("2027-01-09T21:00:00Z"));
+  assert.deepEqual(data.completedPeriods.map(({ id }) => id), [pastColdId]);
+  assert.equal((await responses[2].json()).raceStatus, "finished");
+  assert.equal(JSON.stringify(data).includes("cold-test-only-key"), false);
+  assert.equal((await request("&period=../../user/me")).status, 404);
+  assert.equal((await request(`&period=${coldId}`)).status, 404);
+  assert.equal(calls, 1);
+  now += 300001;
+  fail = true;
+  assert.equal((await (await request()).json()).stale, true);
+  assert.equal(calls, 2);
+  now += 600001;
+  assert.equal((await (await request()).json()).stale, true);
+  assert.equal(calls, 2, "Retry-After greater than the regular five-minute cache must be honored");
+  now += 600001;
+  assert.equal((await (await request()).json()).stale, true);
+  assert.equal(calls, 3);
+});
+
+test("COLDGG handles empty, upcoming, settling, final, null wagers and malformed data without inventing players", async (t) => {
+  process.env.COLD_API_KEY = "cold-test-only-key";
+  t.after(() => { delete process.env.COLD_API_KEY; });
+  let now = Date.parse("2027-02-01T00:00:00Z");
+  t.mock.method(Date, "now", () => now);
+  let payload = coldBody([]);
+  t.mock.method(globalThis, "fetch", async () => Response.json(payload));
+  const { default: worker } = await import("../dist/server/index.js");
+  const request = async () => {
+    now += 300001;
+    return worker.fetch(new Request("http://localhost/api/leaderboard?platform=coldgg"), {}, { waitUntil() {}, passThroughOnException() {} });
+  };
+  let data = await (await request()).json();
+  assert.equal(data.raceStatus, "none");
+  assert.deepEqual(data.players, []);
+  assert.equal(data.prizePool, 1250);
+  assert.equal(data.sourceWindow.from, undefined);
+  assert.equal(data.sourceWindow.to, undefined);
+  for (const status of ["upcoming", "settling", "finished"]) {
+    payload = coldBody([coldRace({ status, participants: [] })]);
+    data = await (await request()).json();
+    assert.equal(data.raceStatus, status);
+    assert.equal(data.completedPeriods.length, status === "finished" ? 1 : 0);
+    assert.deepEqual(data.players, []);
+  }
+  payload = coldBody([coldRace({ participants: [{ rank: 1, userDisplayName: "PrivateWager", points: 3456, wagered: null, reward: 60000 }] })]);
+  data = await (await request()).json();
+  assert.equal(data.totalWagered, null);
+  assert.equal(data.players[0].wagerUnavailable, true);
+  assert.equal(data.players[0].racePoints, 3456);
+  for (const bad of [
+    coldBody([coldRace({ endDate: "invalid" })]),
+    coldBody([coldRace({ participants: [{ rank: 1, userDisplayName: "Bad", points: -1, wagered: 100, reward: 0 }] })]),
+    coldBody([coldRace({ payoutDistribution: [{ rank: 1, reward: 60000 }, { rank: 1, reward: 60000 }] })]),
+    { success: false, error: { message: "cold-test-only-key private details" } },
+  ]) {
+    payload = bad;
+    data = await (await request()).json();
+    assert.equal(data.stale, true, "malformed data preserves the last successful snapshot");
+    assert.equal(data.players[0].racePoints, 3456);
+    assert.equal(JSON.stringify(data).includes("cold-test-only-key"), false);
+  }
 });

@@ -34,6 +34,7 @@ export default function Home() {
 
       <LeaderboardBoard embedded />
       <LeaderboardBoard embedded platformId="gemblr" />
+      <LeaderboardBoard embedded platformId="coldgg" />
 
       <section className="home-socials" aria-labelledby="social-title">
         <div className="social-heading">

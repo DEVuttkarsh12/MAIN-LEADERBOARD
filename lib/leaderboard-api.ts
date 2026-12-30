@@ -1,6 +1,7 @@
 import { activePlatform, isPlatformActive, PLATFORM_BY_ID, resolvePlatformId, type LeaderboardPlatform } from "./platforms";
 import { leaderboardPeriods, type LeaderboardPeriod } from "./leaderboard-periods";
 import { getGemblrLeaderboard } from "./gemblr";
+import { buildColdggLeaderboard, coldRaceIdPattern, fetchColdggRaces } from "./coldgg";
 
 export type LeaderboardPlayer = {
   rank: number;
@@ -8,6 +9,8 @@ export type LeaderboardPlayer = {
   handle: string;
   initials: string;
   points: number;
+  racePoints?: number;
+  wagerUnavailable?: boolean;
   winnings: string;
   movement: "up" | "down" | "same";
 };
@@ -23,6 +26,7 @@ export type LeaderboardApiPayload = Record<string, unknown>;
 export type LeaderboardApiResult = {
   status: number;
   payload: LeaderboardApiPayload;
+  retryAfterMs?: number;
 };
 
 type RawRecord = Record<string, unknown>;
@@ -397,6 +401,12 @@ export async function getLeaderboard(options: {
     return cachedLeaderboard("gemblr:current", () => getGemblrLeaderboard(platform), true);
   }
 
+  if (platform.id === "coldgg") {
+    if (options.periodId !== null && !coldRaceIdPattern.test(options.periodId)) return { status: 404, payload: { players: [], error: "That completed COLDGG race is not available." } };
+    const index = await cachedLeaderboard("coldgg:races", () => fetchColdggRaces(platform), true);
+    return index.status === 200 ? buildColdggLeaderboard(platform, index.payload, options.periodId) : index;
+  }
+
   const periods = leaderboardPeriods(readPeriodStart(platform));
   const isHistorical = options.periodId !== null;
   const period = isHistorical
@@ -434,13 +444,12 @@ async function cachedLeaderboard(cacheKey: string, load: () => Promise<Leaderboa
       // Keep showing the last good snapshot if the upstream rate-limits us.
       if (cached) {
         const fallback = cached.result.status === 200 ? { status: 200, payload: { ...cached.result.payload, stale: true } } : cached.result;
-        if (backOffErrors) serverCache.set(cacheKey, { result: fallback, expiresAt: Date.now() + SERVER_CACHE_MS });
+        if (backOffErrors) serverCache.set(cacheKey, { result: fallback, expiresAt: Date.now() + Math.max(SERVER_CACHE_MS, result.retryAfterMs ?? 0) });
         return fallback;
       }
 
-      // GEMBLR blocks the key for five minutes after rate limiting. Cache failed
-      // reads too, so page reloads cannot create an immediate retry loop.
-      if (backOffErrors) serverCache.set(cacheKey, { expiresAt: Date.now() + SERVER_CACHE_MS, result });
+      // Back off failures, honoring a provider's longer Retry-After window.
+      if (backOffErrors) serverCache.set(cacheKey, { expiresAt: Date.now() + Math.max(SERVER_CACHE_MS, result.retryAfterMs ?? 0), result });
 
       return result;
     })

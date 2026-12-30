@@ -1,10 +1,9 @@
 import Link from "next/link";
 import Image from "next/image";
-import { GAMBA_LEADERBOARD_URL } from "../lib/gamba";
 import { activePlatform, activePlatforms, type LeaderboardPlatform } from "../lib/platforms";
 
 type HeaderProps = {
-  active: "home" | "leaderboard" | "gemblr" | "gamba";
+  active: "home" | "leaderboard" | "gemblr" | "coldgg";
 };
 
 type PlatformLogoProps = {
@@ -51,11 +50,8 @@ export function SiteHeader({ active }: HeaderProps) {
                 <PlatformLogo className="nav-platform-logo" platform={platform} />
               </Link>
             ))}
-            <Link className={active === "gamba" ? "nav-item active" : "nav-item"} href="/gamba" aria-current={active === "gamba" ? "page" : undefined}>Gamba</Link>
           </nav>
-          {active === "gamba" ? (
-            <a className="header-action" href={GAMBA_LEADERBOARD_URL} target="_blank" rel="noopener noreferrer" aria-label="View Gamba leaderboard"><span>Leaderboard</span><b aria-hidden="true">↗</b></a>
-          ) : selectedPlatform ? (
+          {selectedPlatform ? (
             <Link className="header-action" href={selectedPlatform.leaderboardPath} aria-label={`View ${selectedPlatform.label} leaderboard`}><span>Leaderboard</span><b aria-hidden="true">-&gt;</b></Link>
           ) : null}
         </div>
@@ -63,9 +59,8 @@ export function SiteHeader({ active }: HeaderProps) {
       <nav className="mobile-nav" aria-label="Mobile navigation">
         <Link className={active === "home" ? "mobile-nav-item active" : "mobile-nav-item"} href="/" aria-current={active === "home" ? "page" : undefined}><b aria-hidden="true">H</b><span>Home</span></Link>
         {platforms.map((platform) => (
-          <Link key={platform.id} className={selectedId === platform.id ? "mobile-nav-item active" : "mobile-nav-item"} href={platform.leaderboardPath} aria-current={selectedId === platform.id ? "page" : undefined}><b className="mobile-platform-icon" aria-hidden="true">{platform.id === "gemblr" ? "G" : "L"}</b><span>{platform.shortLabel}</span></Link>
+          <Link key={platform.id} className={selectedId === platform.id ? "mobile-nav-item active" : "mobile-nav-item"} href={platform.leaderboardPath} aria-current={selectedId === platform.id ? "page" : undefined}><b className="mobile-platform-icon" aria-hidden="true">{platform.label[0]}</b><span>{platform.shortLabel}</span></Link>
         ))}
-        <Link className={active === "gamba" ? "mobile-nav-item active" : "mobile-nav-item"} href="/gamba" aria-current={active === "gamba" ? "page" : undefined}><b aria-hidden="true">G</b><span>Gamba</span></Link>
       </nav>
     </>
   );
@@ -82,7 +77,6 @@ export function SiteFooter() {
           <span>Pages</span>
           <Link href="/">Home</Link>
           {platforms.map((platform) => <Link key={platform.id} href={platform.leaderboardPath}>{platform.label}</Link>)}
-          <Link href="/gamba">Gamba</Link>
         </div>
         <div className="footer-socials">
           <span>Socials</span>
