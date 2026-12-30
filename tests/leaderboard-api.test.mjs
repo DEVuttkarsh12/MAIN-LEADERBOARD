@@ -163,7 +163,7 @@ function coldBody(items) {
   return { success: true, data: { items, pagination: { page: 1, pageSize: 100, total: items.length, totalPages: items.length ? 1 : 0 } } };
 }
 
-test("COLDGG preserves ranks, displays Points, shares history reads and respects Retry-After", async (t) => {
+test("COLDGG separates wager Points from prize Coins, shares history reads and respects Retry-After", async (t) => {
   process.env.COLD_API_KEY = "cold-test-only-key";
   t.after(() => { delete process.env.COLD_API_KEY; });
   let now = Date.parse("2026-12-29T12:00:00Z");
@@ -192,20 +192,25 @@ test("COLDGG preserves ranks, displays Points, shares history reads and respects
   assert.equal(calls, 1);
   for (const response of responses) assert.equal(response.status, 200, await response.clone().text());
   const data = await responses[0].json();
-  assert.equal(data.currency, "POINTS");
+  assert.equal(data.currency, "COINS");
+  assert.equal(data.wagerUnit, "points");
+  assert.equal(data.prizeUnit, "coins");
   assert.equal(data.prizePool, 1250);
   assert.deepEqual(data.prizes, [600, 300, 175, 75, 50, 50]);
   assert.deepEqual(data.players.map(({ name }) => name), ["First", "Second"]);
   assert.equal(data.players[0].racePoints, 250000);
   assert.equal(data.players[0].points, 1000.01);
-  assert.equal(data.players[0].winnings, "600 Points");
-  assert.equal(data.players[1].winnings, "300 Points");
+  assert.equal(data.players[0].winnings, "600 Coins");
+  assert.equal(data.players[1].winnings, "300 Coins");
   assert.equal(data.totalWagered, 10000.01);
   assert.equal(data.totalWageredLabel, "SHOWN PLAYERS WAGERED");
   assert.equal(data.raceStatus, "active");
   assert.equal(data.sourceWindow.to, Date.parse("2027-01-09T21:00:00Z"));
   assert.deepEqual(data.completedPeriods.map(({ id }) => id), [pastColdId]);
-  assert.equal((await responses[2].json()).raceStatus, "finished");
+  const historical = await responses[2].json();
+  assert.equal(historical.raceStatus, "finished");
+  assert.equal(historical.players[0].winnings, "600 Coins");
+  assert.equal(historical.wagerUnit, "points");
   assert.equal(JSON.stringify(data).includes("cold-test-only-key"), false);
   assert.equal((await request("&period=../../user/me")).status, 404);
   assert.equal((await request(`&period=${coldId}`)).status, 404);

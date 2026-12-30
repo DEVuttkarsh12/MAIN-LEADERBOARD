@@ -245,7 +245,7 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
     });
   }, [players, query, view]);
 
-  const displayedPool = prizePool === null ? (isLoading ? "Checking..." : "—") : formatLeaderboardAmount(prizePool, platform.unit);
+  const displayedPool = prizePool === null ? (isLoading ? "Checking..." : "—") : formatLeaderboardAmount(prizePool, platform.prizeUnit);
   const hasEnd = Number.isFinite(sourceWindow.to);
   const liveLabel = isLoading ? "UPDATING" : error ? "OFFLINE" : isStale ? "CACHED" : raceStatus === "none" ? "NO RACE" : raceStatus === "upcoming" ? "UPCOMING" : raceStatus === "settling" ? "SETTLING" : hasEnded || raceStatus === "finished" ? "ENDED" : "LIVE";
 
@@ -281,7 +281,7 @@ function LiveLeaderboard({ platform, embedded }: { platform: LeaderboardPlatform
       </div>
 
       {platform.id === "coldgg" && <section className="race-prizes" aria-label="COLDGG prize distribution">
-        {prizes.map((prize, index) => <div key={index}><span>#{index + 1}</span><strong>{formatLeaderboardAmount(prize, "points")}</strong></div>)}
+        {prizes.map((prize, index) => <div key={index}><span>#{index + 1}</span><strong>{formatLeaderboardAmount(prize, platform.prizeUnit)}</strong></div>)}
       </section>}
 
       {podiumOrder.length > 0 && <section className="podium-section" aria-labelledby={sectionId(platform, "podium-title")}>
