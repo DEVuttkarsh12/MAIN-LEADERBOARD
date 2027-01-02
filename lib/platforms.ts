@@ -54,7 +54,7 @@ export const LUXDROP: LeaderboardPlatform = {
   defaultCodes: ["DIRTYGAMBLERS"],
   prizesEnv: "LUXEDROP_PRIZES",
   periodStartEnv: "LUXEDROP_PERIOD_START",
-  defaultPeriodStart: "2026-12-01",
+  defaultPeriodStart: "2027-01-02",
   defaultUrl: "https://api.luxdrop.com/external/affiliates",
   defaultPrizes: [575, 275, 150, 100, 50, 50, 50],
   maxPlayers: 11,
